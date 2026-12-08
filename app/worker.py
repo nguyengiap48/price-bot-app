@@ -129,6 +129,7 @@ async def run_worker() -> None:
                         logger.error("Lỗi gửi tin săn được tới %d: %s", rule["chat_id"], exc)
 
         logger.info("Hoàn tất phiên chạy của Crawler Worker.")
+        await push_crawler_metrics(crawl_stats)
     finally:
         await bot.session.close()
         await redis_client.aclose()
