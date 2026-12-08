@@ -6,7 +6,8 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
-
+from aiogram import BaseMiddleware
+from app.metrics import BOT_COMMANDS_TOTAL, start_metrics_server
 from app.config import settings
 from app.db import (
     create_db_pool,
@@ -21,7 +22,12 @@ logger = logging.getLogger("pricebot.bot")
 
 def fmt_vnd(amount: int) -> str:
     return f"{amount:,} đ".replace(",", ".")
-
+class MetricsMiddleware(BaseMiddleware):
+    async def __call__(self, handler, event: Message, data):
+        if event.text and event.text.startswith("/"):
+            cmd = event.text.split()[0].lstrip("/").split("@")[0].lower()
+            BOT_COMMANDS_TOTAL.labels(command=cmd).inc()
+        return await handler(event, data)
 
 async def ensure_user(pool, message: Message) -> None:
     username = message.from_user.username if message.from_user else None
@@ -47,7 +53,8 @@ async def main() -> None:
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
     dp = Dispatcher()
-
+    start_metrics_server(8000)
+    dp.message.middleware(MetricsMiddleware())
     @dp.message(CommandStart())
     @dp.message(Command("help"))
     async def cmd_start(message: Message) -> None:

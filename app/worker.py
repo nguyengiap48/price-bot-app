@@ -5,7 +5,9 @@ import logging
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-
+import time
+from app.crawlers import PRICE_CRAWLERS, collect_all_feeds
+from app.metrics import push_crawler_metrics
 from app.config import settings
 from app.db import create_db_pool, create_redis_client, cache_latest_prices
 from app.crawlers import collect_all_prices, collect_all_feeds
@@ -30,7 +32,19 @@ async def run_worker() -> None:
 
     try:
         # 1. Cào toàn bộ bảng giá, lưu lịch sử PostgreSQL & cập nhật Redis Cache
-        prices = await collect_all_prices()
+        prices = []
+        crawl_stats = []
+        for crawler in PRICE_CRAWLERS:
+            t0 = time.perf_counter()
+            recs = await crawler.fetch_prices()
+            elapsed = round(time.perf_counter() - t0, 3)
+            prices.extend(recs)
+            crawl_stats.append({
+                "source": crawler.name,
+                "success": 1 if len(recs) > 0 else 0,
+                "items": len(recs),
+                "duration": elapsed,
+            })
         if prices:
             await cache_latest_prices(redis_client, [p.to_dict() for p in prices])
             async with pool.acquire() as conn:
