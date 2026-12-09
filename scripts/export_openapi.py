@@ -16,7 +16,7 @@ def main() -> None:
     schema = create_app().openapi()
     out = ROOT / "openapi.json"
     out.write_text(json.dumps(schema, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"Đã ghi {out}")
+    print(f"Wrote {out}")
 
 
 if __name__ == "__main__":
