@@ -8,3 +8,6 @@ prometheus-client==0.21.1
 alembic==1.14.0
 SQLAlchemy==2.0.36
 psycopg[binary]==3.2.3
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+prometheus-fastapi-instrumentator==7.0.0

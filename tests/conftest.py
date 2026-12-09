@@ -49,3 +49,24 @@ async def redis_url():
     finally:
         await client.aclose()
     return url
+
+
+@pytest.fixture
+async def app_obj(fresh_db_url, redis_url):
+    """Ứng dụng FastAPI đã chạy lifespan, trỏ tới DB (đã migrate) và Redis của test."""
+    from app.api.main import create_app
+    from app.db_migrations import upgrade_to_head
+
+    upgrade_to_head(fresh_db_url)
+    application = create_app(database_url=fresh_db_url, redis_url=redis_url)
+    async with application.router.lifespan_context(application):
+        yield application
+
+
+@pytest.fixture
+async def api_client(app_obj):
+    import httpx
+
+    transport = httpx.ASGITransport(app=app_obj)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client
