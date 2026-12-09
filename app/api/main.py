@@ -5,7 +5,7 @@ from prometheus_client import CollectorRegistry
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.db import create_db_pool, create_redis_client
-from app.api.routes import health
+from app.api.routes import health, market
 
 
 def create_app(database_url: str | None = None, redis_url: str | None = None) -> FastAPI:
@@ -21,6 +21,7 @@ def create_app(database_url: str | None = None, redis_url: str | None = None) ->
 
     application = FastAPI(title="Price Bot API", version="1.0.0", lifespan=lifespan)
     application.include_router(health.router)
+    application.include_router(market.router)
 
     # Registry riêng cho mỗi app để tạo nhiều app (trong test) không bị trùng metric.
     Instrumentator(registry=CollectorRegistry()).instrument(application).expose(

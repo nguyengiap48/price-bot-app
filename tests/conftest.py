@@ -1,5 +1,6 @@
 import os
 import uuid
+from datetime import timedelta
 from urllib.parse import urlsplit, urlunsplit
 
 import asyncpg
@@ -70,3 +71,18 @@ async def api_client(app_obj):
     transport = httpx.ASGITransport(app=app_obj)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
+
+
+@pytest.fixture
+async def seed_prices(app_obj):
+    """vang_sjc: 120 (2 giờ trước), 121 (1 phút trước); xau_vnd: 100 (1 phút trước)."""
+    async with app_obj.state.pool.acquire() as conn:
+        await conn.executemany(
+            "INSERT INTO price_history (symbol, buy_price, sell_price, recorded_at) "
+            "VALUES ($1, $2, $3, NOW() - $4::interval)",
+            [
+                ("vang_sjc", 118, 120, timedelta(hours=2)),
+                ("vang_sjc", 119, 121, timedelta(minutes=1)),
+                ("xau_vnd", 100, 100, timedelta(minutes=1)),
+            ],
+        )
