@@ -7,51 +7,17 @@ from app.config import settings
 
 logger = logging.getLogger("pricebot.db")
 
-SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS users (
-    chat_id BIGINT PRIMARY KEY,
-    username TEXT,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
+async def create_db_pool(dsn: str | None = None, retries: int = 15, delay: float = 3.0) -> asyncpg.Pool:
+    """Kết nối PostgreSQL có cơ chế retry chờ Pod Database khởi tạo xong.
 
-CREATE TABLE IF NOT EXISTS price_rules (
-    id SERIAL PRIMARY KEY,
-    chat_id BIGINT NOT NULL REFERENCES users(chat_id) ON DELETE CASCADE,
-    symbol TEXT NOT NULL,
-    operator TEXT NOT NULL CHECK (operator IN ('<', '>')),
-    threshold BIGINT NOT NULL,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS keyword_rules (
-    id SERIAL PRIMARY KEY,
-    chat_id BIGINT NOT NULL REFERENCES users(chat_id) ON DELETE CASCADE,
-    keyword TEXT NOT NULL,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS price_history (
-    id BIGSERIAL PRIMARY KEY,
-    symbol TEXT NOT NULL,
-    buy_price BIGINT NOT NULL,
-    sell_price BIGINT NOT NULL,
-    recorded_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_price_history_symbol_time
-    ON price_history(symbol, recorded_at DESC);
-"""
-
-
-async def create_db_pool(retries: int = 15, delay: float = 3.0) -> asyncpg.Pool:
-    """Kết nối PostgreSQL có cơ chế retry chờ Pod Database khởi tạo xong."""
+    Schema do Alembic quản lý (Job migrate trên K8s), không tạo ở đây.
+    """
     for attempt in range(1, retries + 1):
         try:
-            pool = await asyncpg.create_pool(dsn=settings.DATABASE_URL, min_size=1, max_size=5)
+            pool = await asyncpg.create_pool(dsn=dsn or settings.DATABASE_URL, min_size=1, max_size=5)
             async with pool.acquire() as conn:
-                await conn.execute(SCHEMA_SQL)
-            logger.info("Đã kết nối PostgreSQL và kiểm tra schema thành công.")
+                await conn.execute("SELECT 1")
+            logger.info("Đã kết nối PostgreSQL thành công.")
             return pool
         except Exception as exc:
             logger.warning(
@@ -63,9 +29,9 @@ async def create_db_pool(retries: int = 15, delay: float = 3.0) -> asyncpg.Pool:
     raise RuntimeError("Không thể kết nối PostgreSQL")
 
 
-async def create_redis_client(retries: int = 15, delay: float = 2.0) -> aioredis.Redis:
+async def create_redis_client(url: str | None = None, retries: int = 15, delay: float = 2.0) -> aioredis.Redis:
     """Kết nối Redis có cơ chế retry chờ Pod Redis sẵn sàng."""
-    client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+    client = aioredis.from_url(url or settings.REDIS_URL, decode_responses=True)
     for attempt in range(1, retries + 1):
         try:
             await client.ping()
