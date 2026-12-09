@@ -77,3 +77,48 @@ async def test_history_unknown_symbol_404(api_client):
 
 async def test_history_bad_range_422(api_client):
     assert (await api_client.get("/api/market/vang_sjc/history?range=2y")).status_code == 422
+
+
+async def test_api_starts_and_serves_from_db_when_redis_unreachable(fresh_db_url):
+    import asyncio
+
+    import httpx
+
+    from app.api.main import create_app
+    from app.db_migrations import upgrade_to_head
+
+    upgrade_to_head(fresh_db_url)
+    application = create_app(database_url=fresh_db_url, redis_url="redis://localhost:1/0")
+
+    async def scenario():
+        async with application.router.lifespan_context(application):
+            async with application.state.pool.acquire() as conn:
+                await conn.execute("INSERT INTO price_history (symbol, buy_price, sell_price) VALUES ('btc_vnd', 5, 5)")
+            transport = httpx.ASGITransport(app=application)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                return (await client.get("/api/market")).json()
+
+    body = await asyncio.wait_for(scenario(), timeout=10)
+    assert body["source"] == "db"
+
+
+async def test_market_does_not_hang_when_redis_stalls(api_client, app_obj, seed_prices):
+    import asyncio
+
+    import redis.asyncio as aioredis
+
+    from app.api.main import create_cache_client
+
+    async def never_answer(reader, writer):
+        await asyncio.sleep(3600)
+
+    server = await asyncio.start_server(never_answer, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    try:
+        app_obj.state.redis = create_cache_client(f"redis://127.0.0.1:{port}/0")
+        r = await asyncio.wait_for(api_client.get("/api/market"), timeout=5)
+        assert r.json()["source"] == "db"
+    finally:
+        await app_obj.state.redis.aclose()
+        app_obj.state.redis = aioredis.from_url("redis://localhost:1/0")
+        server.close()

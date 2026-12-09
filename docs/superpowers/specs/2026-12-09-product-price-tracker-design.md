@@ -188,7 +188,7 @@ Tiền tố `/api`. Schema OpenAPI được dùng để sinh kiểu TypeScript c
 | PATCH/DELETE | `/api/watches/{id}` | Sửa ngưỡng, bật/tắt, xóa | ✔ |
 | GET | `/api/market` | Giá vàng/BTC mới nhất (đọc Redis cache có sẵn, fallback DB) | — |
 | GET | `/api/market/{symbol}/history?range=` | Lịch sử từ `price_history` | — |
-| GET | `/healthz`, `/readyz` | Liveness / readiness (readiness kiểm tra DB + Redis) | — |
+| GET | `/healthz`, `/readyz` | Liveness / readiness (readiness chỉ chặn khi DB lỗi; Redis cache lỗi chỉ được báo cáo, API tự chuyển sang Postgres) | — |
 | GET | `/metrics` | Prometheus | — (chỉ trong cụm) |
 
 Session: cookie `httpOnly`, `Secure` (khi có HTTPS), `SameSite=Lax`, giá trị là session id ngẫu nhiên. **Lưu session trong bảng Postgres `sessions`** (`id TEXT PK` — lưu hash của session id, `chat_id FK`, `created_at`, `expires_at`, TTL 30 ngày) — quyết định của người thiết kế: Redis cache là LRU, không persistence, restart sẽ đăng xuất mọi người. Không dùng JWT để có thể thu hồi session.

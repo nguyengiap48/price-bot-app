@@ -26,10 +26,11 @@ async def _check(name: str, coro) -> bool:
 
 @router.get("/readyz", include_in_schema=False)
 async def readyz(request: Request) -> JSONResponse:
+    """Sẵn sàng khi Postgres dùng được. Redis chỉ là cache nên chỉ báo cáo, không làm pod mất traffic."""
     checks = {
         "db": await _check("db", request.app.state.pool.fetchval("SELECT 1")),
         "redis": await _check("redis", request.app.state.redis.ping()),
     }
-    if all(checks.values()):
-        return JSONResponse({"status": "ok"})
+    if checks["db"]:
+        return JSONResponse({"status": "ok", "checks": checks})
     return JSONResponse({"status": "fail", "checks": checks}, status_code=503)
