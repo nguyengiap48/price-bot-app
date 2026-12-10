@@ -2,9 +2,10 @@
 import httpx
 
 from app.shops.base import ParsedUrl, ShopAdapter, UnsupportedUrl, bare_host
+from app.shops.cellphones import CellphonesAdapter
 from app.shops.tiki import TikiAdapter
 
-ADAPTERS: list[ShopAdapter] = [TikiAdapter()]
+ADAPTERS: list[ShopAdapter] = [TikiAdapter(), CellphonesAdapter()]
 SHOP_CODES: frozenset[str] = frozenset(a.shop for a in ADAPTERS)
 
 # Link rút gọn: phải mở (theo redirect) mới biết sản phẩm thật
