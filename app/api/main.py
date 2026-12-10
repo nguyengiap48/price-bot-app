@@ -7,7 +7,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.config import settings
 from app.db import create_db_pool
-from app.api.routes import auth, health, market, products
+from app.api.routes import auth, health, market, products, watches
 from app.queue import create_queue_client
 from app.shops.http import create_shop_client
 
@@ -55,6 +55,7 @@ def create_app(
     application.include_router(market.router)
     application.include_router(products.router)
     application.include_router(auth.router)
+    application.include_router(watches.router)
 
     # Registry riêng cho mỗi app để tạo nhiều app (trong test) không bị trùng metric.
     Instrumentator(registry=CollectorRegistry()).instrument(application).expose(

@@ -104,3 +104,28 @@ class TelegramLoginRequest(BaseModel):
 class DevLoginRequest(BaseModel):
     chat_id: int = Field(gt=0)
     first_name: str | None = Field(None, max_length=64)
+
+
+class WatchCreate(BaseModel):
+    product_id: int
+    target_price: int | None = Field(None, gt=0, le=10**12)
+    notify_any_drop: bool = False
+
+
+class WatchUpdate(BaseModel):
+    """Chỉ trường được gửi mới được áp dụng; gửi target_price: null để bỏ ngưỡng."""
+    target_price: int | None = Field(None, gt=0, le=10**12)
+    notify_any_drop: bool | None = None
+    is_active: bool | None = None
+
+
+class WatchOut(BaseModel):
+    id: int
+    product_id: int
+    target_price: int | None
+    notify_any_drop: bool
+    is_active: bool
+    armed: bool
+    last_notified_at: datetime | None
+    created_at: datetime
+    product: ProductOut
