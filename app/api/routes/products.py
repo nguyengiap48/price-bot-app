@@ -1,0 +1,71 @@
+from datetime import datetime, timezone
+
+import asyncpg
+import httpx
+import redis.asyncio as aioredis
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+
+from app.api.deps import get_http, get_pool, get_queue
+from app.api.products import enqueue_new_product, since_for, to_product_out, within_add_limit
+from app.api.schemas import (
+    AddProductRequest, ProductDetail, ProductHistoryResponse, ProductOut, ProductRangeKey, ProductStats,
+)
+from app.config import settings
+from app.products import repo
+from app.shops import UnsupportedUrl, resolve_and_parse
+
+router = APIRouter(prefix="/api/products", tags=["products"])
+
+UNSUPPORTED_MSG = "Link chưa được hỗ trợ. Hiện hỗ trợ: Tiki, CellphoneS, FPT Shop, Thế Giới Di Động."
+RATE_LIMIT_MSG = "Bạn thêm sản phẩm quá nhanh, vui lòng thử lại sau ít phút."
+NOT_FOUND_MSG = "Không tìm thấy sản phẩm"
+
+
+@router.post("", response_model=ProductOut, status_code=201,
+             responses={200: {"model": ProductOut}, 422: {"description": "Link không hỗ trợ"}, 429: {"description": "Quá giới hạn"}})
+async def add_product(
+    body: AddProductRequest,
+    request: Request,
+    response: Response,
+    pool: asyncpg.Pool = Depends(get_pool),
+    queue: aioredis.Redis = Depends(get_queue),
+    http: httpx.AsyncClient = Depends(get_http),
+) -> dict:
+    ip = request.client.host if request.client else "unknown"
+    if not await within_add_limit(queue, ip, settings.PRODUCT_ADD_LIMIT, settings.PRODUCT_ADD_WINDOW_SECONDS):
+        raise HTTPException(status_code=429, detail=RATE_LIMIT_MSG)
+    try:
+        parsed = await resolve_and_parse(body.url, http)
+    except UnsupportedUrl:
+        raise HTTPException(status_code=422, detail=UNSUPPORTED_MSG) from None
+    row, created = await repo.upsert_product(pool, parsed, datetime.now(timezone.utc))
+    if created:
+        await enqueue_new_product(queue, row["id"])
+    else:
+        response.status_code = 200
+    return to_product_out(row)
+
+
+@router.get("/{product_id}", response_model=ProductDetail)
+async def get_product(product_id: int, pool: asyncpg.Pool = Depends(get_pool)) -> ProductDetail:
+    now = datetime.now(timezone.utc)
+    row = await repo.get_product(pool, product_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND_MSG)
+    await repo.mark_viewed(pool, product_id, now)
+    stats = await repo.product_stats(pool, product_id, now)
+    return ProductDetail(**to_product_out(row), stats=ProductStats(**stats))
+
+
+@router.get("/{product_id}/history", response_model=ProductHistoryResponse)
+async def product_history(
+    product_id: int,
+    range_key: ProductRangeKey = Query("30d", alias="range"),
+    pool: asyncpg.Pool = Depends(get_pool),
+) -> ProductHistoryResponse:
+    if await repo.get_product(pool, product_id) is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND_MSG)
+    rows = await repo.product_history(pool, product_id, since_for(range_key, datetime.now(timezone.utc)))
+    return ProductHistoryResponse(
+        product_id=product_id, range=range_key, points=[{"t": r["t"], "price": r["price"]} for r in rows],
+    )

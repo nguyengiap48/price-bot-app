@@ -59,7 +59,7 @@ async def app_obj(fresh_db_url, redis_url):
     from app.db_migrations import upgrade_to_head
 
     upgrade_to_head(fresh_db_url)
-    application = create_app(database_url=fresh_db_url, redis_url=redis_url)
+    application = create_app(database_url=fresh_db_url, redis_url=redis_url, queue_url=redis_url)
     async with application.router.lifespan_context(application):
         yield application
 
