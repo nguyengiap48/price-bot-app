@@ -1,6 +1,13 @@
 import os
 import logging
 
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() in ("1", "true", "yes")
+
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
     format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
@@ -27,6 +34,19 @@ class Settings:
     # Giới hạn thêm sản phẩm qua API theo IP
     PRODUCT_ADD_LIMIT: int = int(os.getenv("PRODUCT_ADD_LIMIT", "10"))
     PRODUCT_ADD_WINDOW_SECONDS: int = int(os.getenv("PRODUCT_ADD_WINDOW_SECONDS", "300"))
+    # Đăng nhập web (giai đoạn 3)
+    AUTH_DEV_LOGIN: bool = _env_bool("AUTH_DEV_LOGIN")  # đăng nhập thử bằng chat_id — chỉ cụm dev
+    TELEGRAM_BOT_USERNAME: str = os.getenv("TELEGRAM_BOT_USERNAME", "").strip().lstrip("@")
+    COOKIE_SECURE: bool = _env_bool("COOKIE_SECURE")  # bật khi có HTTPS
+    SESSION_TTL_DAYS: int = int(os.getenv("SESSION_TTL_DAYS", "30"))
+    AUTH_LIMIT: int = int(os.getenv("AUTH_LIMIT", "20"))
+    AUTH_WINDOW_SECONDS: int = int(os.getenv("AUTH_WINDOW_SECONDS", "300"))
+    WATCH_LIMIT: int = int(os.getenv("WATCH_LIMIT", "30"))
+    # Địa chỉ website dùng trong tin Telegram (link "Lịch sử giá"); rỗng thì bỏ link
+    PUBLIC_BASE_URL: str = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    # Giới hạn gửi Telegram của notifier
+    NOTIFY_GLOBAL_PER_SECOND: float = float(os.getenv("NOTIFY_GLOBAL_PER_SECOND", "25"))
+    NOTIFY_PER_CHAT_SECONDS: float = float(os.getenv("NOTIFY_PER_CHAT_SECONDS", "1"))
 
     def validate(self) -> None:
         if not self.BOT_TOKEN or self.BOT_TOKEN == "APP_BOT_TOKEN":
