@@ -1,0 +1,58 @@
+"""Hàng đợi cào sản phẩm trên Redis Streams với consumer group."""
+from typing import Literal
+
+import redis.asyncio as aioredis
+from redis.exceptions import ResponseError
+
+STREAM_CRAWL = "crawl:products"
+GROUP = "product-workers"
+STREAM_MAXLEN = 10000
+
+Message = tuple[str, dict[str, str]]
+
+
+async def ensure_group(r: aioredis.Redis) -> None:
+    try:
+        await r.xgroup_create(STREAM_CRAWL, GROUP, id="$", mkstream=True)
+    except ResponseError as exc:
+        if "BUSYGROUP" not in str(exc):
+            raise
+
+
+async def enqueue_crawl(r: aioredis.Redis, product_id: int, reason: Literal["scheduled", "new", "manual"]) -> str:
+    return await r.xadd(
+        STREAM_CRAWL, {"product_id": str(product_id), "reason": reason}, maxlen=STREAM_MAXLEN, approximate=True,
+    )
+
+
+async def read_batch(r: aioredis.Redis, consumer: str, count: int = 1, block_ms: int = 5000) -> list[Message]:
+    result = await r.xreadgroup(GROUP, consumer, {STREAM_CRAWL: ">"}, count=count, block=block_ms)
+    messages: list[Message] = []
+    for _stream, entries in result or []:
+        messages.extend((mid, fields) for mid, fields in entries)
+    return messages
+
+
+async def claim_stale(r: aioredis.Redis, consumer: str, min_idle_ms: int, count: int = 10) -> list[Message]:
+    """Nhận lại message đã giao cho worker khác nhưng chưa ack quá min_idle_ms (worker đã chết)."""
+    result = await r.xautoclaim(STREAM_CRAWL, GROUP, consumer, min_idle_time=min_idle_ms, start_id="0-0", count=count)
+    entries = result[1] if result else []
+    # Entry đã bị cắt khỏi stream (MAXLEN) trả về fields rỗng/None: bỏ qua
+    return [(mid, fields) for mid, fields in entries if fields]
+
+
+async def ack(r: aioredis.Redis, message_id: str) -> None:
+    await r.xack(STREAM_CRAWL, GROUP, message_id)
+
+
+async def queue_lag(r: aioredis.Redis) -> int | None:
+    """Số message chưa giao cho worker nào (KEDA cũng scale theo chỉ số này)."""
+    try:
+        groups = await r.xinfo_groups(STREAM_CRAWL)
+    except ResponseError:
+        return None
+    for g in groups:
+        if g.get("name") == GROUP:
+            lag = g.get("lag")
+            return int(lag) if lag is not None else None
+    return None

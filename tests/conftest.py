@@ -99,3 +99,15 @@ async def db_pool(fresh_db_url):
         yield pool
     finally:
         await pool.close()
+
+
+@pytest.fixture
+async def queue(redis_url):
+    """Client redis-queue cho test (dùng chung Redis test, đã FLUSHDB)."""
+    from app.queue import create_queue_client
+
+    client = create_queue_client(redis_url, socket_timeout=10)
+    try:
+        yield client
+    finally:
+        await client.aclose()
