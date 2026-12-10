@@ -30,3 +30,14 @@ async def test_admin_reset_resets_broken(db_pool, monkeypatch):
     await db_pool.execute("UPDATE products SET status = 'broken', fail_count = 5 WHERE id = $1", row["id"])
     assert await admin_reset_reply(db_pool, 1, "/admin_reset tiki", NOW) == \
         "Đã đặt lại 1 sản phẩm lỗi của tiki. Scheduler sẽ cào lại trong vòng 5 phút."
+
+
+async def test_start_reenables_messages(db_pool):
+    from types import SimpleNamespace
+
+    from app.main import ensure_user
+
+    await db_pool.execute("INSERT INTO users (chat_id, can_receive_messages) VALUES (5, FALSE)")
+    msg = SimpleNamespace(from_user=SimpleNamespace(username="u"), chat=SimpleNamespace(id=5))
+    await ensure_user(db_pool, msg)
+    assert await db_pool.fetchval("SELECT can_receive_messages FROM users WHERE chat_id = 5") is True
