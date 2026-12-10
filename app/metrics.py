@@ -22,6 +22,25 @@ def start_metrics_server(port: int = 8000) -> None:
     start_http_server(port)
     logger.info("Đã mở Prometheus metrics endpoint tại cổng %d", port)
 
+# --- Metrics cho Scheduler sản phẩm (CronJob, đẩy qua Pushgateway) ---
+async def push_scheduler_metrics(enqueued: int, lag: int | None) -> None:
+    import time
+
+    gateway = os.getenv("PUSHGATEWAY_URL", "pushgateway:9091")
+    registry = CollectorRegistry()
+    Gauge("product_scheduler_enqueued", "Số sản phẩm đẩy vào hàng đợi ở lần chạy gần nhất",
+          registry=registry).set(enqueued)
+    Gauge("product_scheduler_last_run_timestamp_seconds", "Thời điểm Unix của lần chạy scheduler gần nhất",
+          registry=registry).set(time.time())
+    if lag is not None:
+        Gauge("crawl_queue_lag", "Số job trong crawl:products chưa giao cho worker nào",
+              registry=registry).set(lag)
+    try:
+        await asyncio.to_thread(push_to_gateway, gateway, job="price_bot_scheduler", registry=registry)
+    except Exception as exc:
+        logger.warning("Không thể đẩy metric scheduler lên Pushgateway: %s", exc)
+
+
 # --- Metrics cho Crawler CronJob (đẩy qua Pushgateway) ---
 async def push_crawler_metrics(stats: list[dict]) -> None:
     """
