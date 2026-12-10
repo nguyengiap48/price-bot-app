@@ -12,6 +12,7 @@ from app.api.schemas import (
 )
 from app.config import settings
 from app.products import repo
+from app.products.repo import CLAIM_LEASE
 from app.shops import UnsupportedUrl, resolve_and_parse
 
 router = APIRouter(prefix="/api/products", tags=["products"])
@@ -38,11 +39,13 @@ async def add_product(
         parsed = await resolve_and_parse(body.url, http)
     except UnsupportedUrl:
         raise HTTPException(status_code=422, detail=UNSUPPORTED_MSG) from None
-    row, created = await repo.upsert_product(pool, parsed, datetime.now(timezone.utc))
-    if created:
-        await enqueue_new_product(queue, row["id"])
-    else:
+    now = datetime.now(timezone.utc)
+    row, created = await repo.upsert_product(pool, parsed, now)
+    if not created:
         response.status_code = 200
+    elif await enqueue_new_product(queue, row["id"]):
+        # Job đã nằm trong hàng đợi: dời lịch như lease của scheduler để không bị đẩy trùng
+        await repo.defer_product(pool, row["id"], now + CLAIM_LEASE)
     return to_product_out(row)
 
 

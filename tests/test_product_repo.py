@@ -104,3 +104,31 @@ async def test_reset_broken_only_targets_shop(db_pool):
     assert (rows[t_broken]["fail_count"], rows[t_broken]["next_check_at"]) == (0, NOW)
     assert rows[c_broken]["fail_count"] == 5
     assert rows[t_ok]["fail_count"] == 0
+
+
+async def test_broken_unviewed_product_stops_and_resumes_on_view(db_pool):
+    pid = await _new(db_pool, P1, NOW - timedelta(days=8))
+    for _ in range(5):
+        await repo.record_failure(db_pool, pid, "parse_error", NOW)
+    assert (await repo.get_product(db_pool, pid))["next_check_at"] is None
+    await repo.mark_viewed(db_pool, pid, NOW + timedelta(hours=1))
+    assert (await repo.get_product(db_pool, pid))["next_check_at"] == NOW + timedelta(hours=1)
+
+
+async def test_concurrent_record_success_writes_one_price(db_pool):
+    # Final review #3c: hai worker ghi cùng lúc không được tạo 2 dòng lịch sử giống nhau
+    import asyncio
+
+    for i in range(10):
+        row, _ = await repo.upsert_product(db_pool, parse_product_url(f"https://tiki.vn/p-p{100 + i}.html"), NOW)
+        await asyncio.gather(*[repo.record_success(db_pool, row["id"], snap(100), NOW, None) for _ in range(3)])
+    assert await db_pool.fetchval("SELECT count(*) FROM product_prices") == 10
+
+
+async def test_shop_health_counts_recent_failures(db_pool):
+    # Final review #4: tín hiệu "sàn hỏng" lấy từ Postgres (bền qua các pod worker sống ngắn)
+    a, b, c = await _new(db_pool, P1), await _new(db_pool, P2), await _new(db_pool, P3)
+    await repo.record_success(db_pool, a, snap(100), NOW, None)
+    await repo.record_failure(db_pool, b, "parse_error", NOW)
+    await repo.record_failure(db_pool, c, "not_found", NOW - timedelta(hours=1))
+    assert await repo.shop_health(db_pool, NOW) == {"tiki": (2, 1), "cellphones": (1, 0)}

@@ -41,10 +41,12 @@ async def within_add_limit(queue: aioredis.Redis, ip: str, limit: int, window_se
         return True
 
 
-async def enqueue_new_product(queue: aioredis.Redis, product_id: int) -> None:
-    """Đẩy job cào ngay; lỗi thì scheduler vẫn nhặt vì next_check_at = now."""
+async def enqueue_new_product(queue: aioredis.Redis, product_id: int) -> bool:
+    """Đẩy job cào ngay; lỗi thì trả False và scheduler vẫn nhặt vì next_check_at = now."""
     try:
         await ensure_group(queue)
         await enqueue_crawl(queue, product_id, "new")
+        return True
     except Exception as exc:
         logger.warning("Không đẩy được job cào sản phẩm %d (scheduler sẽ nhặt sau): %s", product_id, exc)
+        return False

@@ -19,3 +19,12 @@ async def test_scheduler_enqueues_due_products_once(db_pool, queue):
     assert await run_scheduler(db_pool, queue, NOW) == 0  # đã dời next_check_at (lease)
     entries = await queue.xrange(STREAM_CRAWL)
     assert {e[1]["reason"] for e in entries} == {"scheduled"}
+
+
+def test_scheduler_registry_has_shop_health():
+    from app.metrics import scheduler_registry
+
+    reg = scheduler_registry(3, 1, {"tiki": (4, 2)})
+    assert reg.get_sample_value("product_shop_checked", {"shop": "tiki"}) == 4
+    assert reg.get_sample_value("product_shop_failed", {"shop": "tiki"}) == 2
+    assert reg.get_sample_value("crawl_queue_lag") == 1

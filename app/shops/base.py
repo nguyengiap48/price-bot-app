@@ -67,9 +67,20 @@ class ShopAdapter(ABC):
         """Lấy giá hiện tại; ném NotFound/Blocked/ParseError/Transient khi lỗi."""
 
 
+MAX_LIST_PRICE_RATIO = 3
+
+# Mục nội dung (không phải trang sản phẩm) trên các sàn dùng path /<mục>/<slug>
+NON_PRODUCT_SECTIONS = frozenset({
+    "tin-tuc", "khuyen-mai", "hoi-dap", "game-app", "kinh-nghiem-hay", "tra-gop", "chinh-sach",
+    "huong-dan", "tuyen-dung", "he-thong-sieu-thi", "cua-hang", "lich-su-mua-hang", "gio-hang", "cart",
+    "tai-khoan", "thong-tin", "lien-he",
+})
+
+
 def normalize_list_price(price: int, list_price: int | None) -> int | None:
     """Giá niêm yết chỉ có nghĩa khi cao hơn giá bán (giá gạch ngang)."""
-    if list_price is not None and list_price > price:
+    # Giá gạch ngang > 3 lần giá bán gần như chắc chắn là đọc nhầm số khác trên trang
+    if list_price is not None and price < list_price <= price * MAX_LIST_PRICE_RATIO:
         return list_price
     return None
 

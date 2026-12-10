@@ -6,7 +6,7 @@ import httpx
 
 from app.config import settings
 from app.shops.base import (
-    NotFound, ParsedUrl, ParseError, ProductSnapshot, ShopAdapter, bare_host, normalize_list_price,
+    NON_PRODUCT_SECTIONS, NotFound, ParsedUrl, ParseError, ProductSnapshot, ShopAdapter, bare_host, normalize_list_price,
 )
 from app.shops.fptshop import first_struck_price
 from app.shops.http import get_or_raise
@@ -26,7 +26,7 @@ class TgddAdapter(ShopAdapter):
             return None
         parts = urlsplit(url)
         m = _PATH_RE.match(parts.path.lower())
-        if not m:
+        if not m or m.group(1) in NON_PRODUCT_SECTIONS:
             return None
         external_id = f"{m.group(1)}/{m.group(2)}"
         code = parse_qs(parts.query).get("code", [""])[0]

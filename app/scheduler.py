@@ -11,7 +11,7 @@ import redis.asyncio as aioredis
 
 from app.db import create_db_pool
 from app.metrics import push_scheduler_metrics
-from app.products.repo import claim_due_products
+from app.products.repo import claim_due_products, shop_health
 from app.queue import create_queue_client
 from app.queue.streams import enqueue_crawl, ensure_group, queue_lag
 
@@ -35,10 +35,12 @@ async def main() -> None:
     pool = await create_db_pool()
     queue = create_queue_client()
     try:
-        enqueued = await run_scheduler(pool, queue, datetime.now(timezone.utc))
+        now = datetime.now(timezone.utc)
+        enqueued = await run_scheduler(pool, queue, now)
         lag = await queue_lag(queue)
+        health = await shop_health(pool, now)
         logger.info("Đã đẩy %d sản phẩm vào hàng đợi (lag hiện tại: %s).", enqueued, lag)
-        await push_scheduler_metrics(enqueued, lag)
+        await push_scheduler_metrics(enqueued, lag, health)
     finally:
         await queue.aclose()
         await pool.close()

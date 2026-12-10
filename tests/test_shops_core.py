@@ -51,3 +51,8 @@ async def test_resolve_short_link_follows_redirect():
     client = create_shop_client(transport=httpx.MockTransport(handler))
     parsed = await resolve_and_parse("https://ti.ki/AbCd", client)
     assert (parsed.shop, parsed.external_id, parsed.variant_id) == ("tiki", "278628812", "278630772")
+
+
+def test_normalize_list_price_rejects_implausible():
+    assert normalize_list_price(100, 300) == 300
+    assert normalize_list_price(100, 301) is None

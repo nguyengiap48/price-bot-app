@@ -7,7 +7,8 @@ async def test_enqueue_read_ack(queue):
     await ensure_group(queue)
     await enqueue_crawl(queue, 42, "new")
     [(mid, fields)] = await read_batch(queue, "w1", block_ms=100)
-    assert fields == {"product_id": "42", "reason": "new"}
+    assert {k: fields[k] for k in ("product_id", "reason")} == {"product_id": "42", "reason": "new"}
+    assert float(fields["enqueued_at"]) > 0
     await ack(queue, mid)
     assert (await queue.xpending(STREAM_CRAWL, GROUP))["pending"] == 0
 

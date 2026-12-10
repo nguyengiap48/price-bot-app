@@ -28,8 +28,12 @@ def next_check_after_success(
     return now + interval * (1 + (2 * rng() - 1) * JITTER)
 
 
-def next_check_after_failure(now: datetime, fail_count: int, status: str) -> datetime:
+def next_check_after_failure(
+    now: datetime, fail_count: int, status: str, last_viewed_at: datetime | None,
+) -> datetime | None:
     if status in ("broken", "unavailable"):
+        if last_viewed_at is None or now - last_viewed_at > VIEW_WINDOW:
+            return None  # hỏng và không ai quan tâm: dừng (mark_viewed sẽ cho cào lại)
         return now + RETRY_BROKEN
     delay = FAIL_BASE * (2 ** max(fail_count - 1, 0))
     return now + min(delay, RETRY_BROKEN)

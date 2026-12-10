@@ -3,6 +3,8 @@
 Các hàm một câu lệnh nhận asyncpg Connection hoặc Pool (cùng API fetch/execute).
 `claim_due_products` cần Connection vì mở transaction.
 """
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 
 import asyncpg
@@ -13,6 +15,17 @@ from app.shops.base import ParsedUrl, ProductSnapshot
 PRICE_REFRESH_AFTER = timedelta(hours=24)  # ghi lại giá dù không đổi để biểu đồ liền mạch
 
 Executor = asyncpg.Connection | asyncpg.Pool
+SHOP_HEALTH_WINDOW = timedelta(hours=6)
+CLAIM_LEASE = timedelta(hours=1)  # job đã đẩy mà chưa cào xong sau 1 giờ thì scheduler đẩy lại
+
+
+@asynccontextmanager
+async def _connection(conn: Executor) -> AsyncIterator[asyncpg.Connection]:
+    if isinstance(conn, asyncpg.Pool):
+        async with conn.acquire() as c:
+            yield c
+    else:
+        yield conn
 
 
 async def upsert_product(conn: Executor, parsed: ParsedUrl, now: datetime) -> tuple[asyncpg.Record, bool]:
@@ -70,6 +83,15 @@ async def product_history(conn: Executor, product_id: int, since: datetime | Non
 async def record_success(
     conn: Executor, product_id: int, snap: ProductSnapshot, now: datetime, next_check_at: datetime | None,
 ) -> bool:
+    async with _connection(conn) as c, c.transaction():
+        # Khóa dòng sản phẩm: hai worker xử lý cùng sản phẩm thì lần sau thấy dòng giá của lần trước
+        await c.execute("SELECT 1 FROM products WHERE id = $1 FOR UPDATE", product_id)
+        return await _record_success_locked(c, product_id, snap, now, next_check_at)
+
+
+async def _record_success_locked(
+    conn: asyncpg.Connection, product_id: int, snap: ProductSnapshot, now: datetime, next_check_at: datetime | None,
+) -> bool:
     await conn.execute(
         """
         UPDATE products SET status = 'active', fail_count = 0, last_error = NULL,
@@ -99,7 +121,8 @@ async def record_success(
 
 
 async def record_failure(conn: Executor, product_id: int, result: str, now: datetime) -> str:
-    row = await conn.fetchrow("SELECT status, fail_count, last_error FROM products WHERE id = $1", product_id)
+    row = await conn.fetchrow(
+        "SELECT status, fail_count, last_error, last_viewed_at FROM products WHERE id = $1", product_id)
     if row is None:
         return "skipped"
     fail_count = row["fail_count"] + 1
@@ -113,7 +136,8 @@ async def record_failure(conn: Executor, product_id: int, result: str, now: date
         UPDATE products SET fail_count = $2, last_error = $3, status = $4, last_checked_at = $5, next_check_at = $6
         WHERE id = $1
         """,
-        product_id, fail_count, result, status, now, next_check_after_failure(now, fail_count, status),
+        product_id, fail_count, result, status, now,
+        next_check_after_failure(now, fail_count, status, row["last_viewed_at"]),
     )
     return status
 
@@ -123,7 +147,7 @@ async def defer_product(conn: Executor, product_id: int, until: datetime) -> Non
 
 
 async def claim_due_products(
-    conn: asyncpg.Connection, now: datetime, limit: int = 200, lease: timedelta = timedelta(hours=1),
+    conn: asyncpg.Connection, now: datetime, limit: int = 200, lease: timedelta = CLAIM_LEASE,
 ) -> list[int]:
     """Chọn sản phẩm đến hạn và dời next_check_at lên trước (lease) trong cùng transaction,
     nên scheduler chạy chồng/chạy lại không đẩy job trùng."""
@@ -145,3 +169,21 @@ async def reset_broken(conn: Executor, shop: str, now: datetime) -> int:
         "UPDATE products SET fail_count = 0, next_check_at = $2 WHERE shop = $1 AND status = 'broken'", shop, now,
     )
     return int(result.split()[-1])
+
+
+async def shop_health(conn: Executor, now: datetime, window: timedelta = SHOP_HEALTH_WINDOW) -> dict[str, tuple[int, int]]:
+    """{sàn: (số sản phẩm cào trong window, số lần gần nhất lỗi parse/tạm thời)}.
+
+    Lấy từ Postgres vì counter của pod worker (KEDA scale về 0) sống quá ngắn để Prometheus tính rate.
+    not_found không tính là sàn hỏng (sản phẩm ngừng bán là bình thường).
+    """
+    rows = await conn.fetch(
+        """
+        SELECT shop, count(*) AS checked,
+               count(*) FILTER (WHERE last_error IN ('parse_error', 'transient')) AS failed
+        FROM products WHERE last_checked_at >= $1::timestamptz - $2::interval
+        GROUP BY shop
+        """,
+        now, window,
+    )
+    return {r["shop"]: (r["checked"], r["failed"]) for r in rows}

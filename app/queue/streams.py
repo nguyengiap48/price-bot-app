@@ -1,6 +1,8 @@
 """Hàng đợi cào sản phẩm trên Redis Streams với consumer group."""
 from typing import Literal
 
+import time
+
 import redis.asyncio as aioredis
 from redis.exceptions import ResponseError
 
@@ -21,7 +23,10 @@ async def ensure_group(r: aioredis.Redis) -> None:
 
 async def enqueue_crawl(r: aioredis.Redis, product_id: int, reason: Literal["scheduled", "new", "manual"]) -> str:
     return await r.xadd(
-        STREAM_CRAWL, {"product_id": str(product_id), "reason": reason}, maxlen=STREAM_MAXLEN, approximate=True,
+        STREAM_CRAWL,
+        # enqueued_at (giây Unix): worker bỏ job đã cũ hơn lần cào gần nhất của sản phẩm
+        {"product_id": str(product_id), "reason": reason, "enqueued_at": f"{time.time():.3f}"},
+        maxlen=STREAM_MAXLEN, approximate=True,
     )
 
 

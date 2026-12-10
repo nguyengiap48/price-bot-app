@@ -29,6 +29,9 @@ def find_by_type(items: list[dict], type_name: str) -> dict | None:
     return None
 
 
+_MONEY_RE = re.compile(r"\d{1,3}(?:[.,]\d{3})+")
+
+
 def parse_vnd(value: object) -> int | None:
     """33990000, "33990000", "34.990.000đ" → int; không có chữ số → None."""
     if isinstance(value, bool):
@@ -42,6 +45,10 @@ def parse_vnd(value: object) -> int | None:
         # Số thập phân kiểu "33990000.00" (không phải dấu chấm phân cách nghìn 3 chữ số)
         if re.fullmatch(r"\d+\.(\d{1,2}|\d{4,})", value):
             return int(float(value))
+        # Văn bản có nhiều số ("Giảm 8% còn 31.990.000đ"): lấy số tiền đầu tiên có phân cách nghìn
+        token = _MONEY_RE.search(value)
+        if token:
+            return int(re.sub(r"\D", "", token.group(0)))
         digits = re.sub(r"\D", "", value)
         return int(digits) if digits else None
     return None

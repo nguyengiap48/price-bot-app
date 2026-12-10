@@ -62,3 +62,9 @@ async def test_cellphones_out_of_stock():
     client = create_shop_client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text=html)))
     snap = await get_adapter("cellphones").fetch(client, parse_product_url("https://cellphones.com.vn/a.html"))
     assert (snap.price, snap.in_stock, snap.list_price) == (100, False, None)
+
+
+def test_parse_vnd_takes_first_money_token():
+    # Final review #5: không ghép mọi chữ số trong câu thành một số khổng lồ
+    assert parse_vnd("Giảm 8% còn 31.990.000đ") == 31990000
+    assert parse_vnd("34.990.000đ 1.388.000đ") == 34990000

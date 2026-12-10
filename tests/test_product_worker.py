@@ -130,3 +130,27 @@ async def test_adapter_bug_counts_as_parse_error_and_worker_survives(db_pool, ti
     monkeypatch.setattr(get_adapter("tiki"), "fetch", boom)
     assert await process_product(tiki_ctx, tiki_product_id) == "parse_error"
     assert (await repo.get_product(db_pool, tiki_product_id))["last_error"] == "parse_error"
+
+
+async def test_message_enqueued_before_last_crawl_is_skipped(tiki_ctx, tiki_product_id, calls):
+    # Final review #3b: job cũ (đẩy trước lần cào gần nhất) không cào lại
+    assert await process_product(tiki_ctx, tiki_product_id) == "ok"
+    stale = (NOW - timedelta(minutes=1)).timestamp()
+    assert await process_product(tiki_ctx, tiki_product_id, enqueued_at=stale) == "skipped"
+    assert len(calls) == 1
+    fresh = (NOW + timedelta(minutes=1)).timestamp()
+    assert await process_product(tiki_ctx, tiki_product_id, enqueued_at=fresh) == "ok"
+
+
+async def test_unexpected_error_acks_and_counts_failure(db_pool, queue, tiki_ctx, tiki_product_id, monkeypatch):
+    # Final review #5: lỗi bất ngờ (vd DataError khi ghi DB) không làm worker thoát và không lặp vô hạn
+    async def boom(*args, **kwargs):
+        raise ValueError("value out of int64 range")
+
+    monkeypatch.setattr(repo, "record_success", boom)
+    await ensure_group(queue)
+    await queue.xadd(STREAM_CRAWL, {"product_id": str(tiki_product_id), "reason": "scheduled"})
+    [(mid, fields)] = await read_batch(queue, "w", block_ms=100)
+    await handle_message(tiki_ctx, mid, fields)
+    assert (await queue.xpending(STREAM_CRAWL, GROUP))["pending"] == 0
+    assert (await repo.get_product(db_pool, tiki_product_id))["last_error"] == "parse_error"

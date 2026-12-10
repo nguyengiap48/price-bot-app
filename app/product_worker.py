@@ -47,10 +47,13 @@ class WorkerContext:
     sleep: Callable[[float], Awaitable[None]] = field(default=asyncio.sleep)
 
 
-async def process_product(ctx: WorkerContext, product_id: int) -> str:
+async def process_product(ctx: WorkerContext, product_id: int, enqueued_at: float | None = None) -> str:
     product = await repo.get_product(ctx.pool, product_id)
     if product is None:
         return "skipped"
+    last = product["last_checked_at"]
+    if enqueued_at is not None and last is not None and last.timestamp() >= enqueued_at:
+        return "skipped"  # đã cào sau khi job này được đẩy (job trùng/cũ): không gọi sàn lần nữa
     shop = product["shop"]
     try:
         adapter = get_adapter(shop)
@@ -94,13 +97,39 @@ async def process_product(ctx: WorkerContext, product_id: int) -> str:
     return result
 
 
+# Lỗi kết nối: để nổi lên, không ack — message được nhận lại khi hạ tầng hồi phục
+TRANSIENT_ERRORS = (
+    aioredis.ConnectionError, aioredis.TimeoutError, OSError,
+    asyncpg.PostgresConnectionError, asyncpg.ConnectionDoesNotExistError, asyncpg.CannotConnectNowError,
+)
+
+
+def _enqueued_at(fields: dict[str, str]) -> float | None:
+    try:
+        return float(fields["enqueued_at"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 async def handle_message(ctx: WorkerContext, message_id: str, fields: dict[str, str]) -> None:
     raw = (fields or {}).get("product_id", "")
     if not raw.isdigit():
         logger.error("Bỏ message %s không hợp lệ: %r", message_id, fields)
         await ack(ctx.queue, message_id)
         return
-    await process_product(ctx, int(raw))  # lỗi DB nổi lên: không ack, message sẽ được nhận lại
+    product_id = int(raw)
+    try:
+        await process_product(ctx, product_id, _enqueued_at(fields))
+    except TRANSIENT_ERRORS:
+        raise
+    except Exception:
+        # Lỗi bất ngờ (vd dữ liệu không ghi được): ack để không lặp vô hạn, ghi lỗi để sản phẩm giãn lịch rồi broken.
+        # Postgres vẫn là nguồn sự thật: scheduler nhặt lại theo next_check_at.
+        logger.exception("Lỗi bất ngờ khi xử lý sản phẩm %d (message %s)", product_id, message_id)
+        try:
+            await repo.record_failure(ctx.pool, product_id, "parse_error", ctx.now())
+        except Exception:
+            logger.exception("Không ghi được lỗi cho sản phẩm %d", product_id)
     await ack(ctx.queue, message_id)
 
 
@@ -113,7 +142,7 @@ async def run_loop(ctx: WorkerContext, consumer: str, stop: asyncio.Event) -> No
                 messages = await read_batch(ctx.queue, consumer, count=1, block_ms=5000)
             for message_id, fields in messages:
                 await handle_message(ctx, message_id, fields)
-        except (aioredis.ConnectionError, aioredis.TimeoutError, OSError, asyncpg.PostgresError) as exc:
+        except (*TRANSIENT_ERRORS, asyncpg.PostgresError) as exc:
             logger.warning("Lỗi kết nối hàng đợi/DB, thử lại sau 5s: %s", exc)
             await asyncio.sleep(5)
 

@@ -38,10 +38,9 @@ def start_metrics_server(port: int = 8000) -> None:
     logger.info("Đã mở Prometheus metrics endpoint tại cổng %d", port)
 
 # --- Metrics cho Scheduler sản phẩm (CronJob, đẩy qua Pushgateway) ---
-async def push_scheduler_metrics(enqueued: int, lag: int | None) -> None:
+def scheduler_registry(enqueued: int, lag: int | None, health: dict[str, tuple[int, int]]) -> CollectorRegistry:
     import time
 
-    gateway = os.getenv("PUSHGATEWAY_URL", "pushgateway:9091")
     registry = CollectorRegistry()
     Gauge("product_scheduler_enqueued", "Số sản phẩm đẩy vào hàng đợi ở lần chạy gần nhất",
           registry=registry).set(enqueued)
@@ -50,6 +49,19 @@ async def push_scheduler_metrics(enqueued: int, lag: int | None) -> None:
     if lag is not None:
         Gauge("crawl_queue_lag", "Số job trong crawl:products chưa giao cho worker nào",
               registry=registry).set(lag)
+    # Sức khỏe từng sàn tính từ Postgres (cảnh báo ProductShopFailing dùng 2 gauge này)
+    checked = Gauge("product_shop_checked", "Số sản phẩm của sàn được cào trong 6 giờ qua", ["shop"], registry=registry)
+    failed = Gauge("product_shop_failed", "Số sản phẩm của sàn có lần cào gần nhất lỗi parse/tạm thời (6 giờ qua)",
+                   ["shop"], registry=registry)
+    for shop, (n_checked, n_failed) in health.items():
+        checked.labels(shop=shop).set(n_checked)
+        failed.labels(shop=shop).set(n_failed)
+    return registry
+
+
+async def push_scheduler_metrics(enqueued: int, lag: int | None, health: dict[str, tuple[int, int]]) -> None:
+    gateway = os.getenv("PUSHGATEWAY_URL", "pushgateway:9091")
+    registry = scheduler_registry(enqueued, lag, health)
     try:
         await asyncio.to_thread(push_to_gateway, gateway, job="price_bot_scheduler", registry=registry)
     except Exception as exc:

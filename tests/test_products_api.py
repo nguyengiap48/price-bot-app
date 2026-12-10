@@ -17,7 +17,10 @@ async def test_add_product_creates_pending_and_enqueues(api_client, app_obj):
     assert (body["shop"], body["status"], body["url"]) == (
         "tiki", "pending", "https://tiki.vn/product-p278628812.html?spid=278630772")
     [(_, fields)] = await app_obj.state.queue.xrange(STREAM_CRAWL)
-    assert fields == {"product_id": str(body["id"]), "reason": "new"}
+    assert (fields["product_id"], fields["reason"]) == (str(body["id"]), "new")
+    # Final review #3a: đã có job trong hàng đợi thì scheduler không nhặt lại ngay
+    nxt = await app_obj.state.pool.fetchval("SELECT next_check_at FROM products WHERE id = $1", body["id"])
+    assert nxt > datetime.now(timezone.utc) + timedelta(minutes=50)
 
 
 async def test_add_same_product_twice_returns_same_id_and_enqueues_once(api_client, app_obj):
@@ -50,7 +53,7 @@ async def test_add_product_when_queue_down(fresh_db_url, redis_url):
             r = await c.post("/api/products", json={"url": TIKI})
         assert r.status_code == 201
         row = await app.state.pool.fetchrow("SELECT status, next_check_at FROM products")
-        assert row["status"] == "pending" and row["next_check_at"] is not None
+        assert row["status"] == "pending" and row["next_check_at"] <= datetime.now(timezone.utc)
 
 
 async def _seed_history(app_obj, product_id):
