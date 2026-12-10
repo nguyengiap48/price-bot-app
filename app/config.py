@@ -14,6 +14,8 @@ class Settings:
     )
     REDIS_URL: str = os.environ.get("REDIS_URL", "redis://redis:6379/0")
     ALERT_COOLDOWN_SECONDS: int = int(os.getenv("ALERT_COOLDOWN_SECONDS", "3600"))
+    ENV: str = os.getenv("ENV", "dev")
+    API_PORT: int = int(os.getenv("API_PORT", "8080"))
 
     def validate(self) -> None:
         if not self.BOT_TOKEN or self.BOT_TOKEN == "APP_BOT_TOKEN":

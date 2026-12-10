@@ -10,7 +10,6 @@ from app.crawlers import PRICE_CRAWLERS, collect_all_feeds
 from app.metrics import push_crawler_metrics
 from app.config import settings
 from app.db import create_db_pool, create_redis_client, cache_latest_prices
-from app.crawlers import collect_all_prices, collect_all_feeds
 
 logger = logging.getLogger("pricebot.worker")
 
