@@ -8,6 +8,11 @@ export type ProductOut = components['schemas']['ProductOut']
 export type ProductDetail = components['schemas']['ProductDetail']
 export type ProductHistoryResponse = components['schemas']['ProductHistoryResponse']
 export type ProductRangeKey = ProductHistoryResponse['range']
+export type MeOut = components['schemas']['MeOut']
+export type AuthConfig = components['schemas']['AuthConfig']
+export type WatchOut = components['schemas']['WatchOut']
+export type WatchCreate = components['schemas']['WatchCreate']
+export type WatchUpdate = components['schemas']['WatchUpdate']
 
 const GENERIC_ERROR = 'Có lỗi xảy ra, vui lòng thử lại.'
 
@@ -31,7 +36,12 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     }
     throw new ApiError(res.status, message)
   }
+  if (res.status === 204) return undefined as T
   return (await res.json()) as T
+}
+
+function jsonBody(method: string, body: unknown): RequestInit {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
 }
 
 export function fetchMarket(): Promise<MarketResponse> {
@@ -56,4 +66,46 @@ export function fetchProduct(id: number): Promise<ProductDetail> {
 
 export function fetchProductHistory(id: number, range: ProductRangeKey): Promise<ProductHistoryResponse> {
   return request<ProductHistoryResponse>(`/api/products/${id}/history?range=${range}`)
+}
+
+export function fetchAuthConfig(): Promise<AuthConfig> {
+  return request<AuthConfig>('/api/auth/config')
+}
+
+/** Người dùng hiện tại; chưa đăng nhập (401) → null. */
+export async function fetchMe(): Promise<MeOut | null> {
+  try {
+    return await request<MeOut>('/api/me')
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return null
+    throw e
+  }
+}
+
+export function loginTelegram(data: Record<string, unknown>): Promise<MeOut> {
+  return request<MeOut>('/api/auth/telegram', jsonBody('POST', data))
+}
+
+export function devLogin(chatId: number): Promise<MeOut> {
+  return request<MeOut>('/api/auth/dev-login', jsonBody('POST', { chat_id: chatId }))
+}
+
+export function logout(): Promise<void> {
+  return request<void>('/api/auth/logout', { method: 'POST' })
+}
+
+export function fetchWatches(): Promise<WatchOut[]> {
+  return request<WatchOut[]>('/api/watches')
+}
+
+export function createWatch(body: WatchCreate): Promise<WatchOut> {
+  return request<WatchOut>('/api/watches', jsonBody('POST', body))
+}
+
+export function updateWatch(id: number, body: WatchUpdate): Promise<WatchOut> {
+  return request<WatchOut>(`/api/watches/${id}`, jsonBody('PATCH', body))
+}
+
+export function deleteWatch(id: number): Promise<void> {
+  return request<void>(`/api/watches/${id}`, { method: 'DELETE' })
 }

@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import HomePage from './pages/HomePage'
+import LoginPage from './pages/LoginPage'
 import MarketPage from './pages/MarketPage'
 import ProductPage from './pages/ProductPage'
 
@@ -15,6 +16,7 @@ export default function App() {
         <Route index element={<HomePage />} />
         <Route path="p/:id" element={<ProductPage />} />
         <Route path="market" element={<MarketPage />} />
+        <Route path="login" element={<LoginPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
