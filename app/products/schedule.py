@@ -30,10 +30,12 @@ def next_check_after_success(
 
 def next_check_after_failure(
     now: datetime, fail_count: int, status: str, last_viewed_at: datetime | None,
+    has_active_watch: bool = False,
 ) -> datetime | None:
     if status in ("broken", "unavailable"):
-        if last_viewed_at is None or now - last_viewed_at > VIEW_WINDOW:
-            return None  # hỏng và không ai quan tâm: dừng (mark_viewed sẽ cho cào lại)
+        viewed = last_viewed_at is not None and now - last_viewed_at <= VIEW_WINDOW
+        if not has_active_watch and not viewed:
+            return None  # hỏng và không ai quan tâm: dừng (mark_viewed / tạo watch sẽ cho cào lại)
         return now + RETRY_BROKEN
     delay = FAIL_BASE * (2 ** max(fail_count - 1, 0))
     return now + min(delay, RETRY_BROKEN)
