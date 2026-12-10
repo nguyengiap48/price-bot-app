@@ -38,10 +38,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Product */
+        post: operations["add_product_api_products_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/products/{product_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Product */
+        get: operations["get_product_api_products__product_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/products/{product_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Product History */
+        get: operations["product_history_api_products__product_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AddProductRequest */
+        AddProductRequest: {
+            /** Url */
+            url: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -82,6 +138,96 @@ export interface components {
             source: "cache" | "db" | "none";
             /** Spread Sjc World */
             spread_sjc_world: number | null;
+        };
+        /** ProductDetail */
+        ProductDetail: {
+            /** Current Price */
+            current_price: number | null;
+            /** Id */
+            id: number;
+            /** Image Url */
+            image_url: string | null;
+            /** In Stock */
+            in_stock: boolean | null;
+            /** Last Checked At */
+            last_checked_at: string | null;
+            /** List Price */
+            list_price: number | null;
+            /** Shop */
+            shop: string;
+            stats: components["schemas"]["ProductStats"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "active" | "unavailable" | "broken";
+            /** Title */
+            title: string | null;
+            /** Url */
+            url: string;
+            /** Variant Label */
+            variant_label: string | null;
+        };
+        /** ProductHistoryResponse */
+        ProductHistoryResponse: {
+            /** Points */
+            points: components["schemas"]["ProductPricePoint"][];
+            /** Product Id */
+            product_id: number;
+            /**
+             * Range
+             * @enum {string}
+             */
+            range: "7d" | "30d" | "90d" | "all";
+        };
+        /** ProductOut */
+        ProductOut: {
+            /** Current Price */
+            current_price: number | null;
+            /** Id */
+            id: number;
+            /** Image Url */
+            image_url: string | null;
+            /** In Stock */
+            in_stock: boolean | null;
+            /** Last Checked At */
+            last_checked_at: string | null;
+            /** List Price */
+            list_price: number | null;
+            /** Shop */
+            shop: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "active" | "unavailable" | "broken";
+            /** Title */
+            title: string | null;
+            /** Url */
+            url: string;
+            /** Variant Label */
+            variant_label: string | null;
+        };
+        /** ProductPricePoint */
+        ProductPricePoint: {
+            /** Price */
+            price: number;
+            /**
+             * T
+             * Format: date-time
+             */
+            t: string;
+        };
+        /** ProductStats */
+        ProductStats: {
+            /** Max 30D */
+            max_30d: number | null;
+            /** Max 90D */
+            max_90d: number | null;
+            /** Min 30D */
+            min_30d: number | null;
+            /** Min 90D */
+            min_90d: number | null;
         };
         /** Quote */
         Quote: {
@@ -154,6 +300,117 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_product_api_products_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddProductRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductOut"];
+                };
+            };
+            /** @description Link không hỗ trợ */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Quá giới hạn */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_product_api_products__product_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    product_history_api_products__product_id__history_get: {
+        parameters: {
+            query?: {
+                range?: "7d" | "30d" | "90d" | "all";
+            };
+            header?: never;
+            path: {
+                product_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductHistoryResponse"];
                 };
             };
             /** @description Validation Error */

@@ -1,6 +1,8 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
+import HomePage from './pages/HomePage'
 import MarketPage from './pages/MarketPage'
+import ProductPage from './pages/ProductPage'
 
 function NotFound() {
   return <p className="text-slate-600">Không tìm thấy trang.</p>
@@ -10,7 +12,8 @@ export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<Navigate to="/market" replace />} />
+        <Route index element={<HomePage />} />
+        <Route path="p/:id" element={<ProductPage />} />
         <Route path="market" element={<MarketPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>

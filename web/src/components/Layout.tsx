@@ -9,6 +9,9 @@ export default function Layout() {
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
           <span className="text-lg font-bold text-slate-900">Price Bot</span>
           <nav className="flex gap-1">
+            <NavLink to="/" end className={link}>
+              Trang chủ
+            </NavLink>
             <NavLink to="/market" className={link}>
               Thị trường
             </NavLink>
