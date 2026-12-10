@@ -73,3 +73,12 @@ async def test_start_watching_pulls_next_check_forward(db_pool, user_and_product
     await db_pool.execute("UPDATE products SET next_check_at = $2 WHERE id = $1", pid, NOW + timedelta(hours=20))
     await start_watching(db_pool, pid, NOW)
     assert await db_pool.fetchval("SELECT next_check_at FROM products WHERE id = $1", pid) == NOW + timedelta(hours=2)
+
+
+async def test_upsert_keeps_disarmed_when_target_unchanged(db_pool, user_and_product):
+    # Final review: lưu lại từ trang sản phẩm (chỉ bật "báo khi giảm") không được báo lại ngưỡng đã báo
+    pid = user_and_product
+    w, _ = await upsert_watch(db_pool, 1, pid, 100, False)
+    await db_pool.execute("UPDATE watches SET armed = FALSE WHERE id = $1", w["id"])
+    assert (await upsert_watch(db_pool, 1, pid, 100, True))[0]["armed"] is False
+    assert (await upsert_watch(db_pool, 1, pid, 90, True))[0]["armed"] is True

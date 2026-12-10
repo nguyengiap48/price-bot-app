@@ -114,3 +114,14 @@ async def test_invalid_message_is_dropped(db_pool, queue):
     [(mid, fields)] = await read_batch(queue, "n1", stream=STREAM_NOTIFY, group=NOTIFY_GROUP, block_ms=100)
     assert await handle_notification(ctx, mid, fields) == "invalid"
     assert ctx.sent == [] and await pending_count(queue) == 0
+
+
+async def test_stale_message_is_dropped_not_sent(db_pool, queue):
+    # Final review: bật notifier muộn / sập lâu → không gửi dồn tin giá cũ
+    import time as _time
+
+    ctx = make_ctx(db_pool, queue, [(200, {"ok": True})])
+    ctx.now = lambda: _time.time() + 7 * 3600
+    mid, fields = await push(queue, Notification(1, "hi", "target", 3))
+    assert await handle_notification(ctx, mid, fields) == "stale"
+    assert ctx.sent == [] and await pending_count(queue) == 0

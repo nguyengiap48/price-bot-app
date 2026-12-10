@@ -33,6 +33,7 @@ TELEGRAM_API = "https://api.telegram.org"
 DEFAULT_RETRY_AFTER = 5.0
 MAX_RATE_LIMIT_RETRIES = 5
 STALE_MESSAGE_MS = 60_000
+MAX_NOTIFY_AGE_SECONDS = 6 * 3600  # tin cũ hơn (notifier bật muộn / sập lâu) thì bỏ: giá trong tin đã lỗi thời
 
 Outcome = Literal["ok", "blocked", "error", "rate_limited", "transient"]
 
@@ -114,10 +115,19 @@ class NotifierContext:
     sender: TelegramSender
     throttle: SendThrottle
     sleep: Callable[[float], Awaitable[None]] = field(default=asyncio.sleep)
+    now: Callable[[], float] = field(default=time.time)
 
 
 async def _ack(ctx: NotifierContext, message_id: str) -> None:
     await ack(ctx.queue, message_id, stream=STREAM_NOTIFY, group=NOTIFY_GROUP)
+
+
+def _age_seconds(message_id: str, now: float) -> float:
+    """ID của Redis Stream là "<ms>-<seq>": thời điểm worker đẩy tin."""
+    try:
+        return now - int(message_id.split("-", 1)[0]) / 1000
+    except ValueError:
+        return 0.0
 
 
 async def handle_notification(ctx: NotifierContext, message_id: str, fields: dict[str, str]) -> str:
@@ -127,6 +137,12 @@ async def handle_notification(ctx: NotifierContext, message_id: str, fields: dic
         NOTIFICATIONS_SENT_TOTAL.labels(result="invalid").inc()
         await _ack(ctx, message_id)
         return "invalid"
+    if _age_seconds(message_id, ctx.now()) > MAX_NOTIFY_AGE_SECONDS:
+        logger.warning("Bỏ tin %s cho chat %s vì đã quá %dh (giá đã cũ)", message_id, n.chat_id,
+                       MAX_NOTIFY_AGE_SECONDS // 3600)
+        NOTIFICATIONS_SENT_TOTAL.labels(result="stale").inc()
+        await _ack(ctx, message_id)
+        return "stale"
     for _attempt in range(MAX_RATE_LIMIT_RETRIES):
         delay = ctx.throttle.delay_for(n.chat_id)
         if delay > 0:

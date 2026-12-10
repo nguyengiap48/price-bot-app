@@ -58,3 +58,12 @@ def test_dev_login_refused_in_production(monkeypatch):
     monkeypatch.setattr(settings, "ENV", "production")
     with pytest.raises(RuntimeError):
         create_app()
+
+
+@pytest.mark.parametrize("env", ["prod", "Production", "staging"])
+def test_dev_login_only_allowed_in_dev(monkeypatch, env):
+    # Final review: chỉ chặn đúng chuỗi "production" là chưa đủ
+    monkeypatch.setattr(settings, "AUTH_DEV_LOGIN", True)
+    monkeypatch.setattr(settings, "ENV", env)
+    with pytest.raises(RuntimeError):
+        create_app()

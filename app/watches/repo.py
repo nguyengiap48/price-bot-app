@@ -31,7 +31,10 @@ async def upsert_watch(
         VALUES ($1, $2, $3, $4)
         ON CONFLICT (chat_id, product_id) DO UPDATE
             SET target_price = EXCLUDED.target_price, notify_any_drop = EXCLUDED.notify_any_drop,
-                is_active = TRUE, armed = TRUE
+                is_active = TRUE,
+                -- Chỉ bật lại khi đổi ngưỡng hoặc bật lại watch đã tạm dừng: lưu lại cùng ngưỡng không báo trùng
+                armed = CASE WHEN watches.target_price IS DISTINCT FROM EXCLUDED.target_price OR NOT watches.is_active
+                             THEN TRUE ELSE watches.armed END
         RETURNING *, (xmax = 0) AS created
         """,
         chat_id, product_id, target_price, notify_any_drop,

@@ -26,9 +26,9 @@ def create_cache_client(url: str | None = None) -> aioredis.Redis:
 
 
 def check_auth_settings(s) -> None:
-    """Đăng nhập thử bằng chat_id chỉ dành cho cụm dev."""
-    if s.AUTH_DEV_LOGIN and s.ENV == "production":
-        raise RuntimeError("AUTH_DEV_LOGIN không được bật khi ENV=production")
+    """Đăng nhập thử bằng chat_id chỉ dành cho cụm dev: mọi ENV khác "dev" (prod, production, staging…) đều bị từ chối."""
+    if s.AUTH_DEV_LOGIN and s.ENV != "dev":
+        raise RuntimeError(f"AUTH_DEV_LOGIN chỉ được bật khi ENV=dev (đang là {s.ENV!r})")
 
 
 def create_app(

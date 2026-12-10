@@ -35,7 +35,7 @@ PRODUCT_CRAWL_DURATION = Histogram(
 # --- Metrics cho Notifier (Deployment, scrape /metrics cổng 8000) ---
 NOTIFICATIONS_SENT_TOTAL = Counter(
     "notifications_sent_total",
-    "Số lần gửi tin Telegram của notifier theo kết quả (ok|blocked|error|rate_limited|transient|invalid)",
+    "Số lần gửi tin Telegram của notifier theo kết quả (ok|blocked|error|rate_limited|transient|invalid|stale)",
     ["result"],
 )
 
