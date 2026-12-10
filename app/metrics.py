@@ -5,6 +5,7 @@ from prometheus_client import (
     CollectorRegistry,
     Counter,
     Gauge,
+    Histogram,
     push_to_gateway,
     start_http_server,
 )
@@ -17,6 +18,20 @@ BOT_COMMANDS_TOTAL = Counter(
     "Tổng số lệnh người dùng đã gọi tới Bot",
     ["command"],
 )
+
+# --- Metrics cho Product Worker (Deployment, Prometheus scrape /metrics cổng 8000) ---
+PRODUCT_CRAWL_TOTAL = Counter(
+    "product_crawl_total",
+    "Số lần cào giá sản phẩm theo sàn và kết quả",
+    ["shop", "result"],
+)
+PRODUCT_CRAWL_DURATION = Histogram(
+    "product_crawl_duration_seconds",
+    "Thời gian một lần cào giá sản phẩm (giây)",
+    ["shop"],
+    buckets=(0.25, 0.5, 1, 2, 5, 10, 20, 30),
+)
+
 
 def start_metrics_server(port: int = 8000) -> None:
     start_http_server(port)
