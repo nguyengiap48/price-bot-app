@@ -16,6 +16,17 @@ class Settings:
     ALERT_COOLDOWN_SECONDS: int = int(os.getenv("ALERT_COOLDOWN_SECONDS", "3600"))
     ENV: str = os.getenv("ENV", "dev")
     API_PORT: int = int(os.getenv("API_PORT", "8080"))
+    # Redis riêng cho hàng đợi (AOF, noeviction) — khác Redis cache ở REDIS_URL
+    REDIS_QUEUE_URL: str = os.getenv("REDIS_QUEUE_URL", "redis://redis-queue:6379/0")
+    ADMIN_CHAT_ID: int | None = int(os.environ["ADMIN_CHAT_ID"]) if os.getenv("ADMIN_CHAT_ID", "").strip() else None
+    # Lịch sự với các sàn: tối thiểu N giây giữa 2 request tới cùng một sàn
+    SHOP_MIN_INTERVAL_SECONDS: float = float(os.getenv("SHOP_MIN_INTERVAL_SECONDS", "2"))
+    SHOP_USER_AGENT: str = os.getenv("SHOP_USER_AGENT", "Mozilla/5.0 (compatible; PriceBot/1.0)")
+    # Thế Giới Di Động hiển thị giá theo tỉnh: cố định TP.HCM (id 1027)
+    TGDD_PROVINCE_ID: int = int(os.getenv("TGDD_PROVINCE_ID", "1027"))
+    # Giới hạn thêm sản phẩm qua API theo IP
+    PRODUCT_ADD_LIMIT: int = int(os.getenv("PRODUCT_ADD_LIMIT", "10"))
+    PRODUCT_ADD_WINDOW_SECONDS: int = int(os.getenv("PRODUCT_ADD_WINDOW_SECONDS", "300"))
 
     def validate(self) -> None:
         if not self.BOT_TOKEN or self.BOT_TOKEN == "APP_BOT_TOKEN":

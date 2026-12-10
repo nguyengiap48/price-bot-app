@@ -1,8 +1,8 @@
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { HistoryResponse } from '../lib/api'
 import { formatMillions, formatVnd } from '../lib/format'
 
-type Props = { points: HistoryResponse['points'] }
+export type ChartPoint = { t: string; buy: number; sell: number }
+type Props = { points: ChartPoint[] }
 
 const dateFmt = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 

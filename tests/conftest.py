@@ -59,7 +59,7 @@ async def app_obj(fresh_db_url, redis_url):
     from app.db_migrations import upgrade_to_head
 
     upgrade_to_head(fresh_db_url)
-    application = create_app(database_url=fresh_db_url, redis_url=redis_url)
+    application = create_app(database_url=fresh_db_url, redis_url=redis_url, queue_url=redis_url)
     async with application.router.lifespan_context(application):
         yield application
 
@@ -86,3 +86,28 @@ async def seed_prices(app_obj):
                 ("xau_vnd", 100, 100, timedelta(minutes=1)),
             ],
         )
+
+
+@pytest.fixture
+async def db_pool(fresh_db_url):
+    """Pool asyncpg tới một database rỗng đã chạy toàn bộ migration."""
+    from app.db_migrations import upgrade_to_head
+
+    upgrade_to_head(fresh_db_url)
+    pool = await asyncpg.create_pool(fresh_db_url, min_size=1, max_size=3)
+    try:
+        yield pool
+    finally:
+        await pool.close()
+
+
+@pytest.fixture
+async def queue(redis_url):
+    """Client redis-queue cho test (dùng chung Redis test, đã FLUSHDB)."""
+    from app.queue import create_queue_client
+
+    client = create_queue_client(redis_url, socket_timeout=10)
+    try:
+        yield client
+    finally:
+        await client.aclose()

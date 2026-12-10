@@ -1,6 +1,7 @@
 import asyncio
 import html
 import logging
+from datetime import datetime, timezone
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
@@ -16,6 +17,8 @@ from app.db import (
     cache_latest_prices,
 )
 from app.crawlers import SUPPORTED_SYMBOLS, collect_all_prices
+from app.products.repo import reset_broken
+from app.shops import SHOP_CODES
 
 logger = logging.getLogger("pricebot.bot")
 
@@ -41,6 +44,19 @@ async def ensure_user(pool, message: Message) -> None:
             message.chat.id,
             username,
         )
+
+
+async def admin_reset_reply(pool, sender_id: int | None, text: str, now: datetime) -> str | None:
+    """/admin_reset <shop>: đặt lại sản phẩm broken của một sàn sau khi sửa parser. Chỉ ADMIN_CHAT_ID."""
+    if settings.ADMIN_CHAT_ID is None or sender_id != settings.ADMIN_CHAT_ID:
+        return None
+    parts = (text or "").split()
+    shops = "|".join(sorted(SHOP_CODES))
+    if len(parts) != 2 or parts[1].lower() not in SHOP_CODES:
+        return f"Cú pháp: /admin_reset <{shops}>"
+    shop = parts[1].lower()
+    count = await reset_broken(pool, shop, now)
+    return f"Đã đặt lại {count} sản phẩm lỗi của {shop}. Scheduler sẽ cào lại trong vòng 5 phút."
 
 
 async def main() -> None:
@@ -259,6 +275,13 @@ async def main() -> None:
             await message.answer("❌ Không tìm thấy từ khóa săn tin mang ID này.")
         else:
             await message.answer(f"🗑️ Đã xóa từ khóa săn tin #{rule_id}.")
+
+    @dp.message(Command("admin_reset"))
+    async def cmd_admin_reset(message: Message) -> None:
+        sender = message.from_user.id if message.from_user else None
+        reply = await admin_reset_reply(pool, sender, message.text or "", datetime.now(timezone.utc))
+        if reply:
+            await message.answer(html.escape(reply))
 
     logger.info("Khởi chạy Telegram Bot ở chế độ Long Polling...")
     await bot.delete_webhook(drop_pending_updates=True)

@@ -75,6 +75,35 @@ async def test_upgrade_legacy_db_keeps_data(fresh_db_url):
     conn = await asyncpg.connect(fresh_db_url)
     try:
         assert await conn.fetchval("SELECT count(*) FROM price_history") == 1
-        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0001"
+        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0002"
+    finally:
+        await conn.close()
+
+
+async def test_0002_creates_products_tables(fresh_db_url):
+    upgrade_to_head(fresh_db_url)
+    conn = await asyncpg.connect(fresh_db_url)
+    try:
+        cols = {r["column_name"] for r in await conn.fetch(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'products'")}
+        assert {"shop", "external_id", "variant_id", "status", "fail_count", "last_error",
+                "next_check_at", "last_viewed_at", "current_price", "list_price", "in_stock"} <= cols
+        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0002"
+        idx = {r["indexname"] for r in await conn.fetch(
+            "SELECT indexname FROM pg_indexes WHERE tablename IN ('products', 'product_prices')")}
+        assert {"ix_products_next_check_at", "ix_product_prices_product_recorded"} <= idx
+    finally:
+        await conn.close()
+
+
+async def test_products_unique_per_variant(fresh_db_url):
+    upgrade_to_head(fresh_db_url)
+    conn = await asyncpg.connect(fresh_db_url)
+    try:
+        sql = "INSERT INTO products (shop, external_id, variant_id, canonical_url) VALUES ('tiki', '1', $1, 'u')"
+        await conn.execute(sql, "a")
+        await conn.execute(sql, "b")
+        with pytest.raises(asyncpg.UniqueViolationError):
+            await conn.execute(sql, "a")
     finally:
         await conn.close()

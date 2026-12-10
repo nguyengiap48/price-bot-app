@@ -1,0 +1,50 @@
+"""CronJob: chọn sản phẩm đến hạn cào và đẩy vào hàng đợi crawl:products.
+
+Chạy: python -m app.scheduler
+"""
+import asyncio
+import logging
+from datetime import datetime, timezone
+
+import asyncpg
+import redis.asyncio as aioredis
+
+from app.db import create_db_pool
+from app.metrics import push_scheduler_metrics
+from app.products.repo import claim_due_products, shop_health
+from app.queue import create_queue_client
+from app.queue.streams import enqueue_crawl, ensure_group, queue_lag
+
+logger = logging.getLogger("pricebot.scheduler")
+
+
+async def run_scheduler(pool: asyncpg.Pool, queue: aioredis.Redis, now: datetime, limit: int = 200) -> int:
+    # Dời next_check_at trước (commit) rồi mới XADD: chạy chồng/chạy lại không tạo job trùng.
+    # Nếu XADD lỗi sau khi commit, sản phẩm được chọn lại khi hết lease (1 giờ).
+    async with pool.acquire() as conn:
+        ids = await claim_due_products(conn, now, limit=limit)
+    if not ids:
+        return 0
+    await ensure_group(queue)
+    for product_id in ids:
+        await enqueue_crawl(queue, product_id, "scheduled")
+    return len(ids)
+
+
+async def main() -> None:
+    pool = await create_db_pool()
+    queue = create_queue_client()
+    try:
+        now = datetime.now(timezone.utc)
+        enqueued = await run_scheduler(pool, queue, now)
+        lag = await queue_lag(queue)
+        health = await shop_health(pool, now)
+        logger.info("Đã đẩy %d sản phẩm vào hàng đợi (lag hiện tại: %s).", enqueued, lag)
+        await push_scheduler_metrics(enqueued, lag, health)
+    finally:
+        await queue.aclose()
+        await pool.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
