@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 RangeKey = Literal["1d", "7d", "30d", "90d", "all"]
 
@@ -74,3 +74,33 @@ class ProductHistoryResponse(BaseModel):
     product_id: int
     range: ProductRangeKey
     points: list[ProductPricePoint]
+
+
+class MeOut(BaseModel):
+    chat_id: int
+    username: str | None
+    first_name: str | None
+    photo_url: str | None
+
+
+class AuthConfig(BaseModel):
+    bot_username: str | None
+    dev_login: bool
+
+
+class TelegramLoginRequest(BaseModel):
+    """Dữ liệu Telegram Login Widget; giữ cả trường lạ vì chữ ký phủ mọi trường."""
+    model_config = ConfigDict(extra="allow")
+
+    id: int
+    auth_date: int
+    hash: str
+    first_name: str | None = None
+    last_name: str | None = None
+    username: str | None = None
+    photo_url: str | None = None
+
+
+class DevLoginRequest(BaseModel):
+    chat_id: int = Field(gt=0)
+    first_name: str | None = Field(None, max_length=64)

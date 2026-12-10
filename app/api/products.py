@@ -6,7 +6,7 @@ import asyncpg
 import redis.asyncio as aioredis
 
 from app.api.schemas import ProductOut
-from app.queue.ratelimit import allow_request
+from app.api.limits import within_rate_limit
 from app.queue.streams import enqueue_crawl, ensure_group
 
 logger = logging.getLogger("pricebot.api.products")
@@ -33,12 +33,8 @@ def since_for(range_key: str, now: datetime) -> datetime | None:
 
 
 async def within_add_limit(queue: aioredis.Redis, ip: str, limit: int, window_seconds: int) -> bool:
-    """Giới hạn theo IP; redis-queue lỗi thì cho qua (không chặn người dùng vì hạ tầng phụ)."""
-    try:
-        return await allow_request(queue, f"ratelimit:add:{ip}", limit, window_seconds)
-    except Exception as exc:
-        logger.warning("Không kiểm tra được giới hạn tốc độ (redis-queue lỗi), cho qua: %s", exc)
-        return True
+    """Giới hạn thêm sản phẩm theo IP; redis-queue lỗi thì cho qua."""
+    return await within_rate_limit(queue, f"ratelimit:add:{ip}", limit, window_seconds)
 
 
 async def enqueue_new_product(queue: aioredis.Redis, product_id: int) -> bool:
