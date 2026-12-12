@@ -2,10 +2,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import PriceChart from '../components/PriceChart'
+import WatchPanel from '../components/WatchPanel'
 import { ApiError, fetchProduct, fetchProductHistory, type ProductRangeKey } from '../lib/api'
 import { formatVnd } from '../lib/format'
 import { MAX_PENDING_POLLS, nextPollDelay } from '../lib/poll'
 import { shopName } from '../lib/shops'
+import { STATUS_NOTICE } from '../lib/status'
 
 const RANGE_TABS: { key: ProductRangeKey; label: string }[] = [
   { key: '7d', label: '7N' },
@@ -13,11 +15,6 @@ const RANGE_TABS: { key: ProductRangeKey; label: string }[] = [
   { key: '90d', label: '90N' },
   { key: 'all', label: 'Tất cả' },
 ]
-
-const STATUS_NOTICE: Record<string, string> = {
-  broken: 'Sàn đang thay đổi giao diện, giá có thể chưa cập nhật.',
-  unavailable: 'Sản phẩm không còn bán trên sàn.',
-}
 
 function Stat({ label, value }: { label: string; value: number | null | undefined }) {
   return (
@@ -100,6 +97,8 @@ export default function ProductPage() {
           </a>
         </div>
       </section>
+
+      <WatchPanel product={p} />
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Thấp nhất 30 ngày" value={p.stats.min_30d} />

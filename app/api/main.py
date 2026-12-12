@@ -7,7 +7,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.config import settings
 from app.db import create_db_pool
-from app.api.routes import health, market, products
+from app.api.routes import auth, health, market, products, watches
 from app.queue import create_queue_client
 from app.shops.http import create_shop_client
 
@@ -25,9 +25,17 @@ def create_cache_client(url: str | None = None) -> aioredis.Redis:
     )
 
 
+def check_auth_settings(s) -> None:
+    """Đăng nhập thử bằng chat_id chỉ dành cho cụm dev: mọi ENV khác "dev" (prod, production, staging…) đều bị từ chối."""
+    if s.AUTH_DEV_LOGIN and s.ENV != "dev":
+        raise RuntimeError(f"AUTH_DEV_LOGIN chỉ được bật khi ENV=dev (đang là {s.ENV!r})")
+
+
 def create_app(
     database_url: str | None = None, redis_url: str | None = None, queue_url: str | None = None,
 ) -> FastAPI:
+    check_auth_settings(settings)
+
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         application.state.pool = await create_db_pool(database_url)
@@ -46,6 +54,8 @@ def create_app(
     application.include_router(health.router)
     application.include_router(market.router)
     application.include_router(products.router)
+    application.include_router(auth.router)
+    application.include_router(watches.router)
 
     # Registry riêng cho mỗi app để tạo nhiều app (trong test) không bị trùng metric.
     Instrumentator(registry=CollectorRegistry()).instrument(application).expose(

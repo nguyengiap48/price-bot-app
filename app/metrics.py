@@ -32,6 +32,13 @@ PRODUCT_CRAWL_DURATION = Histogram(
     buckets=(0.25, 0.5, 1, 2, 5, 10, 20, 30),
 )
 
+# --- Metrics cho Notifier (Deployment, scrape /metrics cổng 8000) ---
+NOTIFICATIONS_SENT_TOTAL = Counter(
+    "notifications_sent_total",
+    "Số lần gửi tin Telegram của notifier theo kết quả (ok|blocked|error|rate_limited|transient|invalid|stale)",
+    ["result"],
+)
+
 
 def start_metrics_server(port: int = 8000) -> None:
     start_http_server(port)

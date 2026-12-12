@@ -37,3 +37,8 @@ def test_broken_product_nobody_views_stops():
     assert next_check_after_failure(NOW, 5, "broken", old) is None
     assert next_check_after_failure(NOW, 2, "unavailable", None) is None
     assert next_check_after_failure(NOW, 1, "pending", old) == NOW + timedelta(minutes=15)
+
+
+def test_broken_but_watched_keeps_retrying():
+    assert next_check_after_failure(NOW, 5, "broken", None, has_active_watch=True) == NOW + timedelta(hours=24)
+    assert next_check_after_failure(NOW, 5, "broken", None) is None

@@ -5,6 +5,7 @@ import httpx
 import pytest
 from prometheus_client import REGISTRY
 
+from app import product_worker
 from app.product_worker import WorkerContext, handle_message, process_product
 from app.products import repo
 from app.queue.ratelimit import DomainRateLimiter
@@ -147,7 +148,7 @@ async def test_unexpected_error_acks_and_counts_failure(db_pool, queue, tiki_ctx
     async def boom(*args, **kwargs):
         raise ValueError("value out of int64 range")
 
-    monkeypatch.setattr(repo, "record_success", boom)
+    monkeypatch.setattr(product_worker, "record_crawl_success", boom)
     await ensure_group(queue)
     await queue.xadd(STREAM_CRAWL, {"product_id": str(tiki_product_id), "reason": "scheduled"})
     [(mid, fields)] = await read_batch(queue, "w", block_ms=100)

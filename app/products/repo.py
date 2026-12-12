@@ -86,10 +86,10 @@ async def record_success(
     async with _connection(conn) as c, c.transaction():
         # Khóa dòng sản phẩm: hai worker xử lý cùng sản phẩm thì lần sau thấy dòng giá của lần trước
         await c.execute("SELECT 1 FROM products WHERE id = $1 FOR UPDATE", product_id)
-        return await _record_success_locked(c, product_id, snap, now, next_check_at)
+        return await record_success_locked(c, product_id, snap, now, next_check_at)
 
 
-async def _record_success_locked(
+async def record_success_locked(
     conn: asyncpg.Connection, product_id: int, snap: ProductSnapshot, now: datetime, next_check_at: datetime | None,
 ) -> bool:
     await conn.execute(
@@ -120,7 +120,9 @@ async def _record_success_locked(
     return inserted is not None
 
 
-async def record_failure(conn: Executor, product_id: int, result: str, now: datetime) -> str:
+async def record_failure(
+    conn: Executor, product_id: int, result: str, now: datetime, has_active_watch: bool = False,
+) -> str:
     row = await conn.fetchrow(
         "SELECT status, fail_count, last_error, last_viewed_at FROM products WHERE id = $1", product_id)
     if row is None:
@@ -137,7 +139,7 @@ async def record_failure(conn: Executor, product_id: int, result: str, now: date
         WHERE id = $1
         """,
         product_id, fail_count, result, status, now,
-        next_check_after_failure(now, fail_count, status, row["last_viewed_at"]),
+        next_check_after_failure(now, fail_count, status, row["last_viewed_at"], has_active_watch),
     )
     return status
 

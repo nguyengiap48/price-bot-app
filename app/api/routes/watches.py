@@ -1,0 +1,94 @@
+"""Theo dõi giá của người dùng đã đăng nhập."""
+from datetime import datetime, timezone
+
+import asyncpg
+from fastapi import APIRouter, Depends, HTTPException, Response
+
+from app.api.deps import get_current_user, get_pool
+from app.api.products import to_product_out
+from app.api.schemas import WatchCreate, WatchOut, WatchUpdate
+from app.config import settings
+from app.products import repo as products_repo
+from app.watches import repo
+
+router = APIRouter(prefix="/api/watches", tags=["watches"])
+
+NO_CONDITION_MSG = "Hãy đặt mức giá mong muốn hoặc chọn báo khi giá giảm."
+PRODUCT_NOT_FOUND_MSG = "Không tìm thấy sản phẩm"
+WATCH_NOT_FOUND_MSG = "Không tìm thấy theo dõi"
+
+
+def limit_msg() -> str:
+    return f"Bạn chỉ được theo dõi tối đa {settings.WATCH_LIMIT} sản phẩm cùng lúc."
+
+
+def to_watch_out(watch: asyncpg.Record, product: asyncpg.Record) -> WatchOut:
+    return WatchOut(
+        id=watch["id"], product_id=watch["product_id"], target_price=watch["target_price"],
+        notify_any_drop=watch["notify_any_drop"], is_active=watch["is_active"], armed=watch["armed"],
+        last_notified_at=watch["last_notified_at"], created_at=watch["created_at"], product=to_product_out(product),
+    )
+
+
+async def _check_limit(pool: asyncpg.Pool, chat_id: int, product_id: int) -> None:
+    if await repo.count_active(pool, chat_id, exclude_product_id=product_id) >= settings.WATCH_LIMIT:
+        raise HTTPException(status_code=409, detail=limit_msg())
+
+
+@router.get("", response_model=list[WatchOut])
+async def list_watches(user=Depends(get_current_user), pool: asyncpg.Pool = Depends(get_pool)) -> list[WatchOut]:
+    return [to_watch_out(w, p) for w, p in await repo.list_watches(pool, user["chat_id"])]
+
+
+@router.post("", response_model=WatchOut, status_code=201,
+             responses={200: {"model": WatchOut}, 404: {"description": "Không có sản phẩm"},
+                        409: {"description": "Quá giới hạn"}, 422: {"description": "Thiếu điều kiện"}})
+async def create_watch(
+    body: WatchCreate, response: Response, user=Depends(get_current_user), pool: asyncpg.Pool = Depends(get_pool),
+) -> WatchOut:
+    if body.target_price is None and not body.notify_any_drop:
+        raise HTTPException(status_code=422, detail=NO_CONDITION_MSG)
+    product = await products_repo.get_product(pool, body.product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail=PRODUCT_NOT_FOUND_MSG)
+    await _check_limit(pool, user["chat_id"], body.product_id)
+    watch, created = await repo.upsert_watch(pool, user["chat_id"], body.product_id, body.target_price,
+                                             body.notify_any_drop)
+    await repo.start_watching(pool, body.product_id, datetime.now(timezone.utc))
+    if not created:
+        response.status_code = 200
+    return to_watch_out(watch, product)
+
+
+@router.patch("/{watch_id}", response_model=WatchOut,
+              responses={404: {"description": "Không tìm thấy"}, 409: {"description": "Quá giới hạn"}})
+async def update_watch(
+    watch_id: int, body: WatchUpdate, user=Depends(get_current_user), pool: asyncpg.Pool = Depends(get_pool),
+) -> WatchOut:
+    current = await repo.get_watch(pool, watch_id, user["chat_id"])
+    if current is None:
+        raise HTTPException(status_code=404, detail=WATCH_NOT_FOUND_MSG)
+    changes = {k: getattr(body, k) for k in body.model_fields_set}
+    if changes.get("notify_any_drop") is None:
+        changes.pop("notify_any_drop", None)
+    if changes.get("is_active") is None:
+        changes.pop("is_active", None)
+    if changes.get("is_active") and not current["is_active"]:
+        await _check_limit(pool, user["chat_id"], current["product_id"])
+    try:
+        watch = await repo.update_watch(pool, watch_id, user["chat_id"], changes)
+    except asyncpg.CheckViolationError:
+        raise HTTPException(status_code=422, detail=NO_CONDITION_MSG) from None
+    if watch is None:
+        raise HTTPException(status_code=404, detail=WATCH_NOT_FOUND_MSG)
+    if watch["is_active"]:
+        await repo.start_watching(pool, watch["product_id"], datetime.now(timezone.utc))
+    product = await products_repo.get_product(pool, watch["product_id"])
+    return to_watch_out(watch, product)
+
+
+@router.delete("/{watch_id}", status_code=204, responses={404: {"description": "Không tìm thấy"}})
+async def delete_watch(watch_id: int, user=Depends(get_current_user), pool: asyncpg.Pool = Depends(get_pool)) -> Response:
+    if not await repo.delete_watch(pool, watch_id, user["chat_id"]):
+        raise HTTPException(status_code=404, detail=WATCH_NOT_FOUND_MSG)
+    return Response(status_code=204)

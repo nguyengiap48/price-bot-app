@@ -17,9 +17,9 @@ import redis.asyncio as aioredis
 
 from app.config import settings
 from app.db import create_db_pool
+from app.alerts.service import record_crawl_failure, record_crawl_success
 from app.metrics import PRODUCT_CRAWL_DURATION, PRODUCT_CRAWL_TOTAL, start_metrics_server
 from app.products import repo
-from app.products.schedule import next_check_after_success
 from app.queue import create_queue_client
 from app.queue.ratelimit import DomainRateLimiter
 from app.queue.streams import ack, claim_stale, ensure_group, read_batch
@@ -79,17 +79,16 @@ async def process_product(ctx: WorkerContext, product_id: int, enqueued_at: floa
         result = "blocked"
     except ShopError as exc:
         logger.info("Cào sản phẩm %d lỗi %s: %s", product_id, exc.result, exc)
-        await repo.record_failure(ctx.pool, product_id, exc.result, ctx.now())
+        await record_crawl_failure(ctx.pool, ctx.queue, product_id, exc.result, ctx.now())
         result = exc.result
     except Exception:
         # Lỗi lập trình trong adapter: không để worker chết, tính là lỗi parse để cảnh báo bắt được
         logger.exception("Adapter %s ném lỗi bất ngờ với sản phẩm %d", shop, product_id)
-        await repo.record_failure(ctx.pool, product_id, "parse_error", ctx.now())
+        await record_crawl_failure(ctx.pool, ctx.queue, product_id, "parse_error", ctx.now())
         result = "parse_error"
     else:
-        now = ctx.now()
-        await repo.record_success(ctx.pool, product_id, snap, now,
-                                  next_check_after_success(now, product["last_viewed_at"]))
+        # Ghi giá + xét watch + đẩy tin trong một transaction (redis lỗi → rollback, message không ack)
+        await record_crawl_success(ctx.pool, ctx.queue, product_id, snap, ctx.now())
         result = "ok"
     finally:
         PRODUCT_CRAWL_DURATION.labels(shop=shop).observe(time.perf_counter() - started)
@@ -127,7 +126,7 @@ async def handle_message(ctx: WorkerContext, message_id: str, fields: dict[str, 
         # Postgres vẫn là nguồn sự thật: scheduler nhặt lại theo next_check_at.
         logger.exception("Lỗi bất ngờ khi xử lý sản phẩm %d (message %s)", product_id, message_id)
         try:
-            await repo.record_failure(ctx.pool, product_id, "parse_error", ctx.now())
+            await record_crawl_failure(ctx.pool, ctx.queue, product_id, "parse_error", ctx.now())
         except Exception:
             logger.exception("Không ghi được lỗi cho sản phẩm %d", product_id)
     await ack(ctx.queue, message_id)

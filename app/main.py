@@ -33,13 +33,14 @@ class MetricsMiddleware(BaseMiddleware):
         return await handler(event, data)
 
 async def ensure_user(pool, message: Message) -> None:
+    """Người dùng nhắn bot (vd /start) → bot lại được phép nhắn họ: bật lại can_receive_messages."""
     username = message.from_user.username if message.from_user else None
     async with pool.acquire() as conn:
         await conn.execute(
             """
             INSERT INTO users (chat_id, username)
             VALUES ($1, $2)
-            ON CONFLICT (chat_id) DO UPDATE SET username = EXCLUDED.username
+            ON CONFLICT (chat_id) DO UPDATE SET username = EXCLUDED.username, can_receive_messages = TRUE
             """,
             message.chat.id,
             username,

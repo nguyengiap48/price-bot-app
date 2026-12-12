@@ -75,7 +75,7 @@ async def test_upgrade_legacy_db_keeps_data(fresh_db_url):
     conn = await asyncpg.connect(fresh_db_url)
     try:
         assert await conn.fetchval("SELECT count(*) FROM price_history") == 1
-        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0002"
+        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0003"
     finally:
         await conn.close()
 
@@ -88,7 +88,7 @@ async def test_0002_creates_products_tables(fresh_db_url):
             "SELECT column_name FROM information_schema.columns WHERE table_name = 'products'")}
         assert {"shop", "external_id", "variant_id", "status", "fail_count", "last_error",
                 "next_check_at", "last_viewed_at", "current_price", "list_price", "in_stock"} <= cols
-        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0002"
+        assert await conn.fetchval("SELECT version_num FROM alembic_version") in ("0002", "0003")
         idx = {r["indexname"] for r in await conn.fetch(
             "SELECT indexname FROM pg_indexes WHERE tablename IN ('products', 'product_prices')")}
         assert {"ix_products_next_check_at", "ix_product_prices_product_recorded"} <= idx
@@ -105,5 +105,41 @@ async def test_products_unique_per_variant(fresh_db_url):
         await conn.execute(sql, "b")
         with pytest.raises(asyncpg.UniqueViolationError):
             await conn.execute(sql, "a")
+    finally:
+        await conn.close()
+
+
+async def test_0003_adds_accounts_and_watches(fresh_db_url):
+    upgrade_to_head(fresh_db_url)
+    conn = await asyncpg.connect(fresh_db_url)
+    try:
+        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0003"
+        cols = {r["column_name"] for r in await conn.fetch(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'users'")}
+        assert {"first_name", "photo_url", "last_login_at", "can_receive_messages"} <= cols
+        # Bot cũ vẫn chèn được user bằng 2 cột
+        await conn.execute("INSERT INTO users (chat_id, username) VALUES (1, 'a')")
+        assert await conn.fetchval("SELECT can_receive_messages FROM users WHERE chat_id = 1") is True
+        pid = await conn.fetchval(
+            "INSERT INTO products (shop, external_id, canonical_url) VALUES ('tiki','1','u') RETURNING id")
+        await conn.execute("INSERT INTO watches (chat_id, product_id, target_price) VALUES (1, $1, 100)", pid)
+        with pytest.raises(asyncpg.UniqueViolationError):
+            await conn.execute("INSERT INTO watches (chat_id, product_id, notify_any_drop) VALUES (1, $1, TRUE)", pid)
+        await conn.execute("INSERT INTO sessions (id, chat_id, expires_at) VALUES ('h', 1, NOW())")
+    finally:
+        await conn.close()
+
+
+async def test_watch_needs_a_condition(fresh_db_url):
+    upgrade_to_head(fresh_db_url)
+    conn = await asyncpg.connect(fresh_db_url)
+    try:
+        await conn.execute("INSERT INTO users (chat_id) VALUES (1)")
+        pid = await conn.fetchval(
+            "INSERT INTO products (shop, external_id, canonical_url) VALUES ('tiki','1','u') RETURNING id")
+        with pytest.raises(asyncpg.CheckViolationError):
+            await conn.execute("INSERT INTO watches (chat_id, product_id) VALUES (1, $1)", pid)
+        with pytest.raises(asyncpg.CheckViolationError):
+            await conn.execute("INSERT INTO watches (chat_id, product_id, target_price) VALUES (1, $1, 0)", pid)
     finally:
         await conn.close()

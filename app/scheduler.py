@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import asyncpg
 import redis.asyncio as aioredis
 
+from app.auth.repo import purge_expired_sessions
 from app.db import create_db_pool
 from app.metrics import push_scheduler_metrics
 from app.products.repo import claim_due_products, shop_health
@@ -41,6 +42,12 @@ async def main() -> None:
         health = await shop_health(pool, now)
         logger.info("Đã đẩy %d sản phẩm vào hàng đợi (lag hiện tại: %s).", enqueued, lag)
         await push_scheduler_metrics(enqueued, lag, health)
+        try:
+            purged = await purge_expired_sessions(pool, now)
+            if purged:
+                logger.info("Đã xóa %d session hết hạn.", purged)
+        except Exception as exc:  # dọn dẹp phụ: không làm hỏng lần chạy scheduler
+            logger.warning("Không dọn được session hết hạn: %s", exc)
     finally:
         await queue.aclose()
         await pool.close()

@@ -32,6 +32,7 @@ function mockFetch(product: unknown, status = 200) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
+      if (url === '/api/me') return new Response(JSON.stringify({ detail: 'Bạn cần đăng nhập.' }), { status: 401 })
       const body = url.includes('/history')
         ? { product_id: 3, range: '30d', points: [{ t: '2026-12-09T00:00:00Z', price: 31990000 }] }
         : product
