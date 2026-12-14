@@ -9,7 +9,7 @@ from app.api.products import to_product_out
 from app.api.schemas import WatchCreate, WatchOut, WatchUpdate
 from app.config import settings
 from app.products import repo as products_repo
-from app.watches import repo
+from app.watches import repo, service
 
 router = APIRouter(prefix="/api/watches", tags=["watches"])
 
@@ -30,11 +30,6 @@ def to_watch_out(watch: asyncpg.Record, product: asyncpg.Record) -> WatchOut:
     )
 
 
-async def _check_limit(pool: asyncpg.Pool, chat_id: int, product_id: int) -> None:
-    if await repo.count_active(pool, chat_id, exclude_product_id=product_id) >= settings.WATCH_LIMIT:
-        raise HTTPException(status_code=409, detail=limit_msg())
-
-
 @router.get("", response_model=list[WatchOut])
 async def list_watches(user=Depends(get_current_user), pool: asyncpg.Pool = Depends(get_pool)) -> list[WatchOut]:
     return [to_watch_out(w, p) for w, p in await repo.list_watches(pool, user["chat_id"])]
@@ -48,13 +43,15 @@ async def create_watch(
 ) -> WatchOut:
     if body.target_price is None and not body.notify_any_drop:
         raise HTTPException(status_code=422, detail=NO_CONDITION_MSG)
-    product = await products_repo.get_product(pool, body.product_id)
-    if product is None:
-        raise HTTPException(status_code=404, detail=PRODUCT_NOT_FOUND_MSG)
-    await _check_limit(pool, user["chat_id"], body.product_id)
-    watch, created = await repo.upsert_watch(pool, user["chat_id"], body.product_id, body.target_price,
-                                             body.notify_any_drop)
-    await repo.start_watching(pool, body.product_id, datetime.now(timezone.utc))
+    try:
+        watch, product, created = await service.create_watch(
+            pool, user["chat_id"], body.product_id, body.target_price, body.notify_any_drop,
+            datetime.now(timezone.utc), settings.WATCH_LIMIT,
+        )
+    except service.ProductNotFound:
+        raise HTTPException(status_code=404, detail=PRODUCT_NOT_FOUND_MSG) from None
+    except service.WatchLimitReached:
+        raise HTTPException(status_code=409, detail=limit_msg()) from None
     if not created:
         response.status_code = 200
     return to_watch_out(watch, product)
@@ -73,10 +70,13 @@ async def update_watch(
         changes.pop("notify_any_drop", None)
     if changes.get("is_active") is None:
         changes.pop("is_active", None)
-    if changes.get("is_active") and not current["is_active"]:
-        await _check_limit(pool, user["chat_id"], current["product_id"])
     try:
-        watch = await repo.update_watch(pool, watch_id, user["chat_id"], changes)
+        async with pool.acquire() as conn, conn.transaction():
+            # Bật lại: khóa user rồi đếm, để hai yêu cầu song song không vượt giới hạn
+            if changes.get("is_active") and not current["is_active"] and not await service.reactivate_allowed(
+                    conn, user["chat_id"], current["product_id"], settings.WATCH_LIMIT):
+                raise HTTPException(status_code=409, detail=limit_msg())
+            watch = await repo.update_watch(conn, watch_id, user["chat_id"], changes)
     except asyncpg.CheckViolationError:
         raise HTTPException(status_code=422, detail=NO_CONDITION_MSG) from None
     if watch is None:

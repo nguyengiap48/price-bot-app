@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -82,3 +83,18 @@ async def test_upsert_keeps_disarmed_when_target_unchanged(db_pool, user_and_pro
     await db_pool.execute("UPDATE watches SET armed = FALSE WHERE id = $1", w["id"])
     assert (await upsert_watch(db_pool, 1, pid, 100, True))[0]["armed"] is False
     assert (await upsert_watch(db_pool, 1, pid, 90, True))[0]["armed"] is True
+
+
+async def test_active_watchers_locks_rows_until_commit(db_pool, user_and_product):
+    # Lỗi nhỏ GĐ3: PATCH chen giữa lúc worker xét watcher không được ghi đè/bị ghi đè
+    pid = user_and_product
+    w, _ = await upsert_watch(db_pool, 1, pid, 100, False)
+    async with db_pool.acquire() as conn:
+        tx = conn.transaction()
+        await tx.start()
+        await active_watchers(conn, pid)
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(update_watch(db_pool, w["id"], 1, {"target_price": 1}), 0.5)
+        await tx.commit()
+    updated = await update_watch(db_pool, w["id"], 1, {"target_price": 2})
+    assert updated["target_price"] == 2
