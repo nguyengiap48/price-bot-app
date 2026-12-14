@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.products.labels import PriceLabel
+
 RangeKey = Literal["1d", "7d", "30d", "90d", "all"]
 
 
@@ -63,6 +65,7 @@ class ProductStats(BaseModel):
 
 class ProductDetail(ProductOut):
     stats: ProductStats
+    price_label: PriceLabel
 
 
 class ProductPricePoint(BaseModel):

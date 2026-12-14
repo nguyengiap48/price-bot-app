@@ -69,6 +69,24 @@ async def product_stats(conn: Executor, product_id: int, now: datetime) -> dict[
     return dict(row)
 
 
+async def label_inputs(conn: Executor, product_id: int, now: datetime) -> tuple[datetime | None, list[int]]:
+    """Dữ liệu cho nhãn giá: thời điểm dòng giá đầu tiên và giá 30 ngày (kèm giá mốc ngay trước cửa sổ)."""
+    first = await conn.fetchval("SELECT MIN(recorded_at) FROM product_prices WHERE product_id = $1", product_id)
+    rows = await conn.fetch(
+        """
+        (SELECT price, recorded_at FROM product_prices
+         WHERE product_id = $1 AND recorded_at < $2::timestamptz - INTERVAL '30 days'
+         ORDER BY recorded_at DESC LIMIT 1)
+        UNION ALL
+        (SELECT price, recorded_at FROM product_prices
+         WHERE product_id = $1 AND recorded_at >= $2::timestamptz - INTERVAL '30 days')
+        ORDER BY recorded_at
+        """,
+        product_id, now,
+    )
+    return first, [r["price"] for r in rows]
+
+
 async def product_history(conn: Executor, product_id: int, since: datetime | None) -> list[asyncpg.Record]:
     return await conn.fetch(
         """

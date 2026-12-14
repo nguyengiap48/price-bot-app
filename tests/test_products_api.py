@@ -92,3 +92,29 @@ async def test_history_ranges(api_client, app_obj):
     assert len((await api_client.get(f"/api/products/{pid}/history?range=all")).json()["points"]) == 3
     assert (await api_client.get(f"/api/products/{pid}/history?range=1d")).status_code == 422
     assert (await api_client.get("/api/products/999/history")).status_code == 404
+
+
+async def test_detail_label_insufficient_for_new_product(api_client, app_obj):
+    pid = (await api_client.post("/api/products", json={"url": TIKI})).json()["id"]
+    async with app_obj.state.pool.acquire() as conn:
+        await conn.execute("INSERT INTO product_prices (product_id, price, recorded_at) VALUES ($1, 100, now())", pid)
+        await conn.execute("UPDATE products SET current_price = 100, status = 'active' WHERE id = $1", pid)
+    assert (await api_client.get(f"/api/products/{pid}")).json()["price_label"] == "insufficient_data"
+
+
+async def test_detail_label_good_with_old_history(api_client, app_obj):
+    pid = (await api_client.post("/api/products", json={"url": TIKI})).json()["id"]
+    now = datetime.now(timezone.utc)
+    async with app_obj.state.pool.acquire() as conn:
+        await conn.executemany(
+            "INSERT INTO product_prices (product_id, price, recorded_at) VALUES ($1, $2, $3)",
+            [(pid, 110, now - timedelta(days=20)), (pid, 100, now - timedelta(hours=1))],
+        )
+        await conn.execute("UPDATE products SET current_price = 100, status = 'active' WHERE id = $1", pid)
+    assert (await api_client.get(f"/api/products/{pid}")).json()["price_label"] == "good"
+
+
+async def test_detail_label_null_price(api_client, app_obj):
+    pid = (await api_client.post("/api/products", json={"url": TIKI})).json()["id"]
+    await _seed_history(app_obj, pid)
+    assert (await api_client.get(f"/api/products/{pid}")).json()["price_label"] == "insufficient_data"

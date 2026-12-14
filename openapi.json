@@ -286,6 +286,16 @@
             ],
             "title": "List Price"
           },
+          "price_label": {
+            "enum": [
+              "good",
+              "fake_sale",
+              "normal",
+              "insufficient_data"
+            ],
+            "title": "Price Label",
+            "type": "string"
+          },
           "shop": {
             "title": "Shop",
             "type": "string"
@@ -342,7 +352,8 @@
           "status",
           "variant_label",
           "last_checked_at",
-          "stats"
+          "stats",
+          "price_label"
         ],
         "title": "ProductDetail",
         "type": "object"
