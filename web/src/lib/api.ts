@@ -6,6 +6,8 @@ export type Quote = components['schemas']['Quote']
 export type RangeKey = HistoryResponse['range']
 export type ProductOut = components['schemas']['ProductOut']
 export type ProductDetail = components['schemas']['ProductDetail']
+export type PriceLabel = ProductDetail['price_label']
+export type ProductDrop = components['schemas']['ProductDrop']
 export type ProductHistoryResponse = components['schemas']['ProductHistoryResponse']
 export type ProductRangeKey = ProductHistoryResponse['range']
 export type MeOut = components['schemas']['MeOut']
@@ -58,6 +60,10 @@ export function addProduct(url: string): Promise<ProductOut> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url }),
   })
+}
+
+export function fetchTopDrops(): Promise<ProductDrop[]> {
+  return request<ProductDrop[]>('/api/products/top-drops')
 }
 
 export function fetchProduct(id: number): Promise<ProductDetail> {

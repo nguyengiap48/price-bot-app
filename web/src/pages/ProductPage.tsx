@@ -8,6 +8,7 @@ import { formatVnd } from '../lib/format'
 import { MAX_PENDING_POLLS, nextPollDelay } from '../lib/poll'
 import { shopName } from '../lib/shops'
 import { STATUS_NOTICE } from '../lib/status'
+import PriceLabelBadge from '../components/PriceLabelBadge'
 
 const RANGE_TABS: { key: ProductRangeKey; label: string }[] = [
   { key: '7d', label: '7N' },
@@ -86,6 +87,7 @@ export default function ProductPage() {
               <span className="text-2xl font-bold text-red-600">{formatVnd(p.current_price)}</span>
             )}
             {p.list_price != null && <span className="text-slate-400 line-through">{formatVnd(p.list_price)}</span>}
+            <PriceLabelBadge label={p.price_label} />
           </div>
           {p.in_stock != null && (
             <div className={`text-sm ${p.in_stock ? 'text-emerald-700' : 'text-slate-500'}`}>

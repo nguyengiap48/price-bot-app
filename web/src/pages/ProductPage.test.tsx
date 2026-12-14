@@ -26,6 +26,7 @@ const BASE = {
   variant_label: null,
   last_checked_at: '2026-12-10T00:00:00Z',
   stats: { min_30d: 30000000, max_30d: 32000000, min_90d: null, max_90d: null },
+  price_label: 'insufficient_data',
 }
 
 function mockFetch(product: unknown, status = 200) {
@@ -84,5 +85,10 @@ describe('ProductPage', () => {
     mockFetch({ detail: 'Không tìm thấy sản phẩm' }, 404)
     renderPage()
     expect(await screen.findByText('Không tìm thấy sản phẩm')).toBeInTheDocument()
+  })
+  it('hiện nhãn giá', async () => {
+    mockFetch(BASE)
+    renderPage()
+    expect(await screen.findByText('Chưa đủ dữ liệu')).toBeInTheDocument()
   })
 })

@@ -140,6 +140,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/products/top-drops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Top Drops
+         * @description Khai báo trước /{product_id} để không bị route đó nuốt.
+         */
+        get: operations["top_drops_api_products_top_drops_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/products/{product_id}": {
         parameters: {
             query?: never;
@@ -299,6 +319,11 @@ export interface components {
             last_checked_at: string | null;
             /** List Price */
             list_price: number | null;
+            /**
+             * Price Label
+             * @enum {string}
+             */
+            price_label: "good" | "fake_sale" | "normal" | "insufficient_data";
             /** Shop */
             shop: string;
             stats: components["schemas"]["ProductStats"];
@@ -313,6 +338,14 @@ export interface components {
             url: string;
             /** Variant Label */
             variant_label: string | null;
+        };
+        /** ProductDrop */
+        ProductDrop: {
+            /** Drop Percent */
+            drop_percent: number;
+            /** Previous Price */
+            previous_price: number;
+            product: components["schemas"]["ProductOut"];
         };
         /** ProductHistoryResponse */
         ProductHistoryResponse: {
@@ -724,6 +757,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    top_drops_api_products_top_drops_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDrop"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
