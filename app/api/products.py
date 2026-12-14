@@ -1,5 +1,4 @@
 """Nghiệp vụ API sản phẩm: chuyển dòng DB sang schema, khoảng thời gian biểu đồ, thao tác hàng đợi an toàn."""
-import logging
 from datetime import datetime, timedelta
 
 import asyncpg
@@ -7,9 +6,7 @@ import redis.asyncio as aioredis
 
 from app.api.schemas import ProductOut
 from app.api.limits import within_rate_limit
-from app.queue.streams import enqueue_crawl, ensure_group
-
-logger = logging.getLogger("pricebot.api.products")
+from app.queue.streams import enqueue_new_product  # noqa: F401  (re-export cho code cũ)
 
 RANGE_LOOKBACK: dict[str, timedelta | None] = {
     "7d": timedelta(days=7),
@@ -35,14 +32,3 @@ def since_for(range_key: str, now: datetime) -> datetime | None:
 async def within_add_limit(queue: aioredis.Redis, ip: str, limit: int, window_seconds: int) -> bool:
     """Giới hạn thêm sản phẩm theo IP; redis-queue lỗi thì cho qua."""
     return await within_rate_limit(queue, f"ratelimit:add:{ip}", limit, window_seconds)
-
-
-async def enqueue_new_product(queue: aioredis.Redis, product_id: int) -> bool:
-    """Đẩy job cào ngay; lỗi thì trả False và scheduler vẫn nhặt vì next_check_at = now."""
-    try:
-        await ensure_group(queue)
-        await enqueue_crawl(queue, product_id, "new")
-        return True
-    except Exception as exc:
-        logger.warning("Không đẩy được job cào sản phẩm %d (scheduler sẽ nhặt sau): %s", product_id, exc)
-        return False

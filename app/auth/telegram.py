@@ -25,6 +25,13 @@ class TelegramUser:
     photo_url: str | None
 
 
+def _check_value(value: object) -> str:
+    """Giá trị như Telegram ký (JSON): boolean là "true"/"false", không phải "True" của Python."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
 def _opt_str(value: object) -> str | None:
     return str(value) if value is not None and str(value) != "" else None
 
@@ -38,7 +45,7 @@ def verify_telegram_login(
     received = fields.pop("hash", None)
     if not isinstance(received, str) or "id" not in fields or "auth_date" not in fields:
         raise InvalidLogin("thiếu trường bắt buộc")
-    check = "\n".join(f"{k}={fields[k]}" for k in sorted(fields))
+    check = "\n".join(f"{k}={_check_value(fields[k])}" for k in sorted(fields))
     secret = hashlib.sha256(bot_token.encode()).digest()
     expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, received.lower()):

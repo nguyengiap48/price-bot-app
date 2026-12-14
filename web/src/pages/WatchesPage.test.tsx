@@ -71,4 +71,14 @@ describe('WatchesPage', () => {
     renderPage()
     expect(await screen.findByRole('link', { name: 'Đăng nhập để xem danh sách theo dõi' })).toBeInTheDocument()
   })
+
+  it('Hủy bỏ giá đang gõ', async () => {
+    mockFetch({ '/api/me': ME, '/api/watches': [WATCH_3] })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa ngưỡng' }))
+    fireEvent.change(screen.getByLabelText('Ngưỡng mới'), { target: { value: '1.000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa ngưỡng' }))
+    expect(screen.getByLabelText('Ngưỡng mới')).toHaveValue('30.000.000')
+  })
 })

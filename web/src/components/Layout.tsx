@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { logout } from '../lib/api'
 import { ME_KEY, WATCHES_KEY, useMe } from '../lib/auth'
@@ -8,13 +9,18 @@ export default function Layout() {
     `rounded-md px-3 py-1.5 text-sm ${isActive ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'}`
   const me = useMe()
   const queryClient = useQueryClient()
+  const [logoutFailed, setLogoutFailed] = useState(false)
   const signOut = async () => {
+    setLogoutFailed(false)
     try {
       await logout()
-    } finally {
-      queryClient.setQueryData(ME_KEY, null)
-      queryClient.removeQueries({ queryKey: WATCHES_KEY })
+    } catch {
+      // Cookie có thể vẫn còn hiệu lực: giữ trạng thái đăng nhập và báo lỗi thay vì giả vờ đã đăng xuất
+      setLogoutFailed(true)
+      return
     }
+    queryClient.setQueryData(ME_KEY, null)
+    queryClient.removeQueries({ queryKey: WATCHES_KEY })
   }
   const user = me.data
   return (
@@ -49,6 +55,11 @@ export default function Layout() {
           </div>
         </div>
       </header>
+      {logoutFailed && (
+        <p role="alert" className="mx-auto mt-3 max-w-5xl rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700">
+          Đăng xuất không thành công, vui lòng thử lại.
+        </p>
+      )}
       <main className="mx-auto max-w-5xl px-4 py-6">
         <Outlet />
       </main>

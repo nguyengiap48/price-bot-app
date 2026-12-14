@@ -286,6 +286,16 @@
             ],
             "title": "List Price"
           },
+          "price_label": {
+            "enum": [
+              "good",
+              "fake_sale",
+              "normal",
+              "insufficient_data"
+            ],
+            "title": "Price Label",
+            "type": "string"
+          },
           "shop": {
             "title": "Shop",
             "type": "string"
@@ -342,9 +352,32 @@
           "status",
           "variant_label",
           "last_checked_at",
-          "stats"
+          "stats",
+          "price_label"
         ],
         "title": "ProductDetail",
+        "type": "object"
+      },
+      "ProductDrop": {
+        "properties": {
+          "drop_percent": {
+            "title": "Drop Percent",
+            "type": "number"
+          },
+          "previous_price": {
+            "title": "Previous Price",
+            "type": "integer"
+          },
+          "product": {
+            "$ref": "#/components/schemas/ProductOut"
+          }
+        },
+        "required": [
+          "product",
+          "previous_price",
+          "drop_percent"
+        ],
+        "title": "ProductDrop",
         "type": "object"
       },
       "ProductHistoryResponse": {
@@ -618,8 +651,15 @@
         "description": "Dữ liệu Telegram Login Widget; giữ cả trường lạ vì chữ ký phủ mọi trường.",
         "properties": {
           "auth_date": {
-            "title": "Auth Date",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auth Date"
           },
           "first_name": {
             "anyOf": [
@@ -633,12 +673,26 @@
             "title": "First Name"
           },
           "hash": {
-            "title": "Hash",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hash"
           },
           "id": {
-            "title": "Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
           },
           "last_name": {
             "anyOf": [
@@ -674,11 +728,6 @@
             "title": "Username"
           }
         },
-        "required": [
-          "id",
-          "auth_date",
-          "hash"
-        ],
         "title": "TelegramLoginRequest",
         "type": "object"
       },
@@ -1136,6 +1185,56 @@
           }
         },
         "summary": "Add Product",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/api/products/top-drops": {
+      "get": {
+        "description": "Khai báo trước /{product_id} để không bị route đó nuốt.",
+        "operationId": "top_drops_api_products_top_drops_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 8,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProductDrop"
+                  },
+                  "title": "Response Top Drops Api Products Top Drops Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Top Drops",
         "tags": [
           "products"
         ]

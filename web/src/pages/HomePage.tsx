@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { addProduct } from '../lib/api'
 import { SHOP_NAMES } from '../lib/shops'
+import TopDrops from '../components/TopDrops'
 
 export default function HomePage() {
   const [url, setUrl] = useState('')
@@ -41,6 +42,7 @@ export default function HomePage() {
         {add.isError && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{add.error.message}</p>}
         <p className="mt-4 text-xs text-slate-400">Hỗ trợ: {Object.values(SHOP_NAMES).join(', ')}</p>
       </section>
+      <TopDrops />
       <Link to="/market" className="inline-block text-sm text-slate-600 underline hover:text-slate-900">
         Xem giá vàng & Bitcoin →
       </Link>

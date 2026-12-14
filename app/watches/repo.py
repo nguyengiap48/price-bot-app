@@ -89,13 +89,17 @@ async def delete_watch(conn: Executor, watch_id: int, chat_id: int) -> bool:
 
 
 async def active_watchers(conn: Executor, product_id: int) -> list[asyncpg.Record]:
-    """Watch đang bật của sản phẩm mà người dùng còn nhận được tin."""
+    """Watch đang bật của sản phẩm mà người dùng còn nhận được tin.
+
+    Khóa các dòng watch (FOR UPDATE OF w): gọi trong transaction của worker thì PATCH/xóa chen giữa phải chờ
+    worker ghi xong armed, và worker luôn đọc bản mới nhất sau khi PATCH commit."""
     return await conn.fetch(
         """
         SELECT w.id, w.chat_id, w.target_price, w.notify_any_drop, w.armed
         FROM watches w JOIN users u ON u.chat_id = w.chat_id
         WHERE w.product_id = $1 AND w.is_active AND u.can_receive_messages
         ORDER BY w.id
+        FOR UPDATE OF w
         """,
         product_id,
     )

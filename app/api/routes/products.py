@@ -8,10 +8,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from app.api.deps import get_http, get_pool, get_queue
 from app.api.products import enqueue_new_product, since_for, to_product_out, within_add_limit
 from app.api.schemas import (
-    AddProductRequest, ProductDetail, ProductHistoryResponse, ProductOut, ProductRangeKey, ProductStats,
+    AddProductRequest, ProductDetail, ProductDrop, ProductHistoryResponse, ProductOut, ProductRangeKey, ProductStats,
 )
 from app.config import settings
 from app.products import repo
+from app.products.labels import price_label
 from app.products.repo import CLAIM_LEASE
 from app.shops import UnsupportedUrl, resolve_and_parse
 
@@ -49,6 +50,14 @@ async def add_product(
     return to_product_out(row)
 
 
+@router.get("/top-drops", response_model=list[ProductDrop])
+async def top_drops(limit: int = Query(8, ge=1, le=20), pool: asyncpg.Pool = Depends(get_pool)) -> list[ProductDrop]:
+    """Khai báo trước /{product_id} để không bị route đó nuốt."""
+    rows = await repo.top_drops(pool, datetime.now(timezone.utc), repo.DROP_24H_MIN_PERCENT, limit)
+    return [ProductDrop(product=to_product_out(r), previous_price=r["previous_price"],
+                        drop_percent=float(r["drop_percent"])) for r in rows]
+
+
 @router.get("/{product_id}", response_model=ProductDetail)
 async def get_product(product_id: int, pool: asyncpg.Pool = Depends(get_pool)) -> ProductDetail:
     now = datetime.now(timezone.utc)
@@ -57,7 +66,9 @@ async def get_product(product_id: int, pool: asyncpg.Pool = Depends(get_pool)) -
         raise HTTPException(status_code=404, detail=NOT_FOUND_MSG)
     await repo.mark_viewed(pool, product_id, now)
     stats = await repo.product_stats(pool, product_id, now)
-    return ProductDetail(**to_product_out(row), stats=ProductStats(**stats))
+    first, prices = await repo.label_inputs(pool, product_id, now)
+    label = price_label(row["current_price"], stats["min_90d"], first, prices, now)
+    return ProductDetail(**to_product_out(row), stats=ProductStats(**stats), price_label=label)
 
 
 @router.get("/{product_id}/history", response_model=ProductHistoryResponse)

@@ -13,6 +13,7 @@ import signal
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Literal
 
 import asyncpg
@@ -33,6 +34,8 @@ TELEGRAM_API = "https://api.telegram.org"
 DEFAULT_RETRY_AFTER = 5.0
 MAX_RATE_LIMIT_RETRIES = 5
 STALE_MESSAGE_MS = 60_000
+# Chạm sau mỗi vòng lặp; liveness probe của pod kiểm tra file này mới hơn 2 phút
+HEARTBEAT_FILE = Path(os.getenv("NOTIFIER_HEARTBEAT_FILE", "/tmp/notifier-alive"))
 MAX_NOTIFY_AGE_SECONDS = 6 * 3600  # tin cũ hơn (notifier bật muộn / sập lâu) thì bỏ: giá trong tin đã lỗi thời
 
 Outcome = Literal["ok", "blocked", "error", "rate_limited", "transient"]
@@ -165,9 +168,17 @@ async def handle_notification(ctx: NotifierContext, message_id: str, fields: dic
     return "rate_limited"
 
 
+def _heartbeat() -> None:
+    try:
+        HEARTBEAT_FILE.touch()
+    except OSError as exc:
+        logger.warning("Không ghi được heartbeat %s: %s", HEARTBEAT_FILE, exc)
+
+
 async def run_loop(ctx: NotifierContext, consumer: str, stop: asyncio.Event) -> None:
     await ensure_notify_group(ctx.queue)
     while not stop.is_set():
+        _heartbeat()
         try:
             messages = await claim_stale(ctx.queue, consumer, STALE_MESSAGE_MS, stream=STREAM_NOTIFY, group=NOTIFY_GROUP)
             if not messages:

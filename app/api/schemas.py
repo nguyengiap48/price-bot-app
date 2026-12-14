@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.products.labels import PriceLabel
+
 RangeKey = Literal["1d", "7d", "30d", "90d", "all"]
 
 
@@ -63,6 +65,13 @@ class ProductStats(BaseModel):
 
 class ProductDetail(ProductOut):
     stats: ProductStats
+    price_label: PriceLabel
+
+
+class ProductDrop(BaseModel):
+    product: ProductOut
+    previous_price: int
+    drop_percent: float
 
 
 class ProductPricePoint(BaseModel):
@@ -92,9 +101,10 @@ class TelegramLoginRequest(BaseModel):
     """Dữ liệu Telegram Login Widget; giữ cả trường lạ vì chữ ký phủ mọi trường."""
     model_config = ConfigDict(extra="allow")
 
-    id: int
-    auth_date: int
-    hash: str
+    # Không bắt buộc ở schema: thiếu trường thì verify_telegram_login trả 401 (không phải 422)
+    id: int | None = None
+    auth_date: int | None = None
+    hash: str | None = None
     first_name: str | None = None
     last_name: str | None = None
     username: str | None = None

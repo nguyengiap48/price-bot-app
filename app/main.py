@@ -8,6 +8,7 @@ from aiogram.enums import ParseMode
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
 from aiogram import BaseMiddleware
+import httpx
 from app.metrics import BOT_COMMANDS_TOTAL, start_metrics_server
 from app.config import settings
 from app.db import (
@@ -17,7 +18,9 @@ from app.db import (
     cache_latest_prices,
 )
 from app.crawlers import SUPPORTED_SYMBOLS, collect_all_prices
+from app.bot.watch_commands import BotCtx, ensure_chat_user, mywatches_reply, unwatch_reply, watch_reply
 from app.products.repo import reset_broken
+from app.queue import create_queue_client
 from app.shops import SHOP_CODES
 
 logger = logging.getLogger("pricebot.bot")
@@ -35,16 +38,7 @@ class MetricsMiddleware(BaseMiddleware):
 async def ensure_user(pool, message: Message) -> None:
     """Người dùng nhắn bot (vd /start) → bot lại được phép nhắn họ: bật lại can_receive_messages."""
     username = message.from_user.username if message.from_user else None
-    async with pool.acquire() as conn:
-        await conn.execute(
-            """
-            INSERT INTO users (chat_id, username)
-            VALUES ($1, $2)
-            ON CONFLICT (chat_id) DO UPDATE SET username = EXCLUDED.username, can_receive_messages = TRUE
-            """,
-            message.chat.id,
-            username,
-        )
+    await ensure_chat_user(pool, message.chat.id, username)
 
 
 async def admin_reset_reply(pool, sender_id: int | None, text: str, now: datetime) -> str | None:
@@ -64,6 +58,10 @@ async def main() -> None:
     settings.validate()
     pool = await create_db_pool()
     redis_client = await create_redis_client()
+    # Lệnh /watch: đẩy job cào sản phẩm mới vào redis-queue, mở link rút gọn bằng httpx
+    queue = create_queue_client()
+    http = httpx.AsyncClient(timeout=10, follow_redirects=True, headers={"User-Agent": settings.SHOP_USER_AGENT})
+    watch_ctx = BotCtx(pool=pool, queue=queue, http=http)
 
     bot = Bot(
         token=settings.BOT_TOKEN,
@@ -87,7 +85,12 @@ async def main() -> None:
             "   Ví dụ: <code>/hunt kubernetes</code> hoặc <code>/hunt macbook</code>\n"
             "• /list — Xem các cảnh báo bạn đang bật\n"
             "• <code>/delprice &lt;id&gt;</code> — Xóa cảnh báo giá\n"
-            "• <code>/delhunt &lt;id&gt;</code> — Xóa từ khóa săn tin"
+            "• <code>/delhunt &lt;id&gt;</code> — Xóa từ khóa săn tin\n\n"
+            "<b>🛒 Theo dõi giá sản phẩm</b> (Tiki, CellphoneS, FPT Shop, Thế Giới Di Động):\n"
+            "• <code>/watch &lt;link&gt; [giá]</code> — Báo khi giá ≤ mức bạn đặt\n"
+            "   Ví dụ: <code>/watch https://tiki.vn/... 30tr</code> (không nhập giá: báo mỗi khi giảm từ 1%)\n"
+            "• /mywatches — Sản phẩm bạn đang theo dõi\n"
+            "• <code>/unwatch &lt;id&gt;</code> — Bỏ theo dõi"
         )
         await message.answer(text)
 
@@ -277,6 +280,22 @@ async def main() -> None:
         else:
             await message.answer(f"🗑️ Đã xóa từ khóa săn tin #{rule_id}.")
 
+    @dp.message(Command("watch"))
+    async def cmd_watch(message: Message) -> None:
+        username = message.from_user.username if message.from_user else None
+        await message.answer(
+            await watch_reply(watch_ctx, message.chat.id, username, message.text or "", datetime.now(timezone.utc)),
+            disable_web_page_preview=True,
+        )
+
+    @dp.message(Command("unwatch"))
+    async def cmd_unwatch(message: Message) -> None:
+        await message.answer(await unwatch_reply(watch_ctx, message.chat.id, message.text or ""))
+
+    @dp.message(Command("mywatches"))
+    async def cmd_mywatches(message: Message) -> None:
+        await message.answer(await mywatches_reply(watch_ctx, message.chat.id), disable_web_page_preview=True)
+
     @dp.message(Command("admin_reset"))
     async def cmd_admin_reset(message: Message) -> None:
         sender = message.from_user.id if message.from_user else None
@@ -290,6 +309,8 @@ async def main() -> None:
         await dp.start_polling(bot)
     finally:
         await redis_client.aclose()
+        await queue.aclose()
+        await http.aclose()
         await pool.close()
         await bot.session.close()
 

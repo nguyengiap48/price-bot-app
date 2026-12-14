@@ -25,6 +25,7 @@ function renderHome() {
 
 function mockFetch(status: number, body: unknown) {
   const fn = vi.fn(async (url: string, _init?: RequestInit) => {
+    if (url === '/api/products/top-drops') return new Response('[]', { status: 200 })
     if (url.startsWith('/api/market')) {
       return new Response(JSON.stringify({ quotes: [], spread_sjc_world: null, source: 'none' }), { status: 200 })
     }
