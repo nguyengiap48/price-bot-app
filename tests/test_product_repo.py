@@ -14,6 +14,13 @@ def snap(price, in_stock=True):
     return ProductSnapshot("Máy A", price, None, in_stock, "img", None)
 
 
+async def _record(pool, product_id, snapshot, now, next_check_at):
+    """Như worker: khóa dòng sản phẩm rồi ghi giá trong một transaction."""
+    async with pool.acquire() as c, c.transaction():
+        await c.execute("SELECT 1 FROM products WHERE id = $1 FOR UPDATE", product_id)
+        return await repo.record_success_locked(c, product_id, snapshot, now, next_check_at)
+
+
 async def _new(pool, parsed=P1, now=NOW):
     row, _ = await repo.upsert_product(pool, parsed, now)
     return row["id"]
@@ -38,11 +45,11 @@ async def test_upsert_existing_stopped_product_resumes(db_pool):
 async def test_record_success_writes_price_only_on_change_or_daily(db_pool):
     pid = await _new(db_pool)
     nxt = NOW + timedelta(hours=24)
-    assert await repo.record_success(db_pool, pid, snap(100), NOW, nxt) is True
-    assert await repo.record_success(db_pool, pid, snap(100), NOW + timedelta(hours=1), nxt) is False
-    assert await repo.record_success(db_pool, pid, snap(90), NOW + timedelta(hours=2), nxt) is True
-    assert await repo.record_success(db_pool, pid, snap(90), NOW + timedelta(hours=26), nxt) is True
-    assert await repo.record_success(db_pool, pid, snap(90, in_stock=False), NOW + timedelta(hours=27), nxt) is True
+    assert await _record(db_pool, pid, snap(100), NOW, nxt) is True
+    assert await _record(db_pool, pid, snap(100), NOW + timedelta(hours=1), nxt) is False
+    assert await _record(db_pool, pid, snap(90), NOW + timedelta(hours=2), nxt) is True
+    assert await _record(db_pool, pid, snap(90), NOW + timedelta(hours=26), nxt) is True
+    assert await _record(db_pool, pid, snap(90, in_stock=False), NOW + timedelta(hours=27), nxt) is True
     assert await db_pool.fetchval("SELECT count(*) FROM product_prices") == 4
     row = await repo.get_product(db_pool, pid)
     assert (row["status"], row["current_price"], row["in_stock"], row["title"]) == ("active", 90, False, "Máy A")
@@ -68,7 +75,7 @@ async def test_success_after_broken_resets(db_pool):
     pid = await _new(db_pool)
     for _ in range(5):
         await repo.record_failure(db_pool, pid, "transient", NOW)
-    await repo.record_success(db_pool, pid, snap(100), NOW, None)
+    await _record(db_pool, pid, snap(100), NOW, None)
     row = await repo.get_product(db_pool, pid)
     assert (row["status"], row["fail_count"], row["last_error"]) == ("active", 0, None)
 
@@ -121,14 +128,14 @@ async def test_concurrent_record_success_writes_one_price(db_pool):
 
     for i in range(10):
         row, _ = await repo.upsert_product(db_pool, parse_product_url(f"https://tiki.vn/p-p{100 + i}.html"), NOW)
-        await asyncio.gather(*[repo.record_success(db_pool, row["id"], snap(100), NOW, None) for _ in range(3)])
+        await asyncio.gather(*[_record(db_pool, row["id"], snap(100), NOW, None) for _ in range(3)])
     assert await db_pool.fetchval("SELECT count(*) FROM product_prices") == 10
 
 
 async def test_shop_health_counts_recent_failures(db_pool):
     # Final review #4: tín hiệu "sàn hỏng" lấy từ Postgres (bền qua các pod worker sống ngắn)
     a, b, c = await _new(db_pool, P1), await _new(db_pool, P2), await _new(db_pool, P3)
-    await repo.record_success(db_pool, a, snap(100), NOW, None)
+    await _record(db_pool, a, snap(100), NOW, None)
     await repo.record_failure(db_pool, b, "parse_error", NOW)
     await repo.record_failure(db_pool, c, "not_found", NOW - timedelta(hours=1))
     assert await repo.shop_health(db_pool, NOW) == {"tiki": (2, 1), "cellphones": (1, 0)}

@@ -125,3 +125,23 @@ async def test_stale_message_is_dropped_not_sent(db_pool, queue):
     mid, fields = await push(queue, Notification(1, "hi", "target", 3))
     assert await handle_notification(ctx, mid, fields) == "stale"
     assert ctx.sent == [] and await pending_count(queue) == 0
+
+
+async def test_loop_touches_heartbeat(db_pool, queue, tmp_path, monkeypatch):
+    # Lỗi nhỏ GĐ3: notifier cần heartbeat để liveness probe phát hiện vòng lặp bị treo
+    import asyncio as _asyncio
+
+    from app import notifier
+
+    beat = tmp_path / "alive"
+    monkeypatch.setattr(notifier, "HEARTBEAT_FILE", beat)
+    ctx = make_ctx(db_pool, queue, [])
+    stop = _asyncio.Event()
+
+    async def stop_soon():
+        while not beat.exists():
+            await _asyncio.sleep(0.05)
+        stop.set()
+
+    await _asyncio.wait_for(_asyncio.gather(notifier.run_loop(ctx, "t", stop), stop_soon()), 15)
+    assert beat.exists()

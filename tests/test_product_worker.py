@@ -155,3 +155,26 @@ async def test_unexpected_error_acks_and_counts_failure(db_pool, queue, tiki_ctx
     await handle_message(tiki_ctx, mid, fields)
     assert (await queue.xpending(STREAM_CRAWL, GROUP))["pending"] == 0
     assert (await repo.get_product(db_pool, tiki_product_id))["last_error"] == "parse_error"
+
+
+async def test_redis_down_during_alert_leaves_crawl_message_pending(db_pool, queue, tiki_ctx, tiki_product_id,
+                                                                    monkeypatch):
+    # Review Focus GĐ3 #2 ở mức worker: redis-queue lỗi lúc đẩy tin → rollback, message crawl không bị ack
+    import redis.asyncio as aioredis
+
+    from app.alerts import service
+
+    async def down(*_a, **_k):
+        raise aioredis.ConnectionError("queue down")
+
+    await db_pool.execute("INSERT INTO users (chat_id) VALUES (1)")
+    await db_pool.execute("INSERT INTO watches (chat_id, product_id, target_price) VALUES (1, $1, 999999999999)",
+                          tiki_product_id)
+    monkeypatch.setattr(service, "enqueue_notification", down)
+    await ensure_group(queue)
+    await queue.xadd(STREAM_CRAWL, {"product_id": str(tiki_product_id), "reason": "new"})
+    [(mid, fields)] = await read_batch(queue, "w", block_ms=100)
+    with pytest.raises(aioredis.ConnectionError):
+        await handle_message(tiki_ctx, mid, fields)
+    assert (await queue.xpending(STREAM_CRAWL, GROUP))["pending"] == 1
+    assert (await repo.get_product(db_pool, tiki_product_id))["current_price"] is None

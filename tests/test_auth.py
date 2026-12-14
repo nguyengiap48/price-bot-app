@@ -78,3 +78,12 @@ async def test_login_reenables_messages(db_pool):
     await set_can_receive(db_pool, 42, False)
     await upsert_login_user(db_pool, TelegramUser(42, "An", None, None), now)
     assert await db_pool.fetchval("SELECT can_receive_messages FROM users WHERE chat_id = 42") is True
+
+
+def test_bool_field_signed_as_lowercase():
+    # Lỗi nhỏ GĐ3: trường boolean phải ghi "true" như Telegram ký, không phải "True" của Python
+    data = {"id": 42, "auth_date": int(NOW) - 60, "allows_write_to_pm": True}
+    check = f"allows_write_to_pm=true\nauth_date={data['auth_date']}\nid=42"
+    secret = hashlib.sha256(BOT_TOKEN.encode()).digest()
+    signed = {**data, "hash": hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()}
+    assert verify_telegram_login(signed, BOT_TOKEN, NOW).id == 42

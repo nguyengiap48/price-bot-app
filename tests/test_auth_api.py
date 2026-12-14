@@ -67,3 +67,15 @@ def test_dev_login_only_allowed_in_dev(monkeypatch, env):
     monkeypatch.setattr(settings, "ENV", env)
     with pytest.raises(RuntimeError):
         create_app()
+
+
+async def test_missing_hash_is_401(api_client, monkeypatch):
+    monkeypatch.setattr(settings, "BOT_TOKEN", BOT_TOKEN)
+    r = await api_client.post("/api/auth/telegram", json={"id": 42, "auth_date": int(time.time())})
+    assert r.status_code == 401 and "set-cookie" not in r.headers
+
+
+async def test_expired_auth_date_is_401(api_client, monkeypatch):
+    monkeypatch.setattr(settings, "BOT_TOKEN", BOT_TOKEN)
+    r = await api_client.post("/api/auth/telegram", json=sign({"id": 42, "auth_date": int(time.time()) - 2 * 86400}))
+    assert r.status_code == 401 and "set-cookie" not in r.headers

@@ -121,15 +121,6 @@ async def product_history(conn: Executor, product_id: int, since: datetime | Non
     )
 
 
-async def record_success(
-    conn: Executor, product_id: int, snap: ProductSnapshot, now: datetime, next_check_at: datetime | None,
-) -> bool:
-    async with _connection(conn) as c, c.transaction():
-        # Khóa dòng sản phẩm: hai worker xử lý cùng sản phẩm thì lần sau thấy dòng giá của lần trước
-        await c.execute("SELECT 1 FROM products WHERE id = $1 FOR UPDATE", product_id)
-        return await record_success_locked(c, product_id, snap, now, next_check_at)
-
-
 async def record_success_locked(
     conn: asyncpg.Connection, product_id: int, snap: ProductSnapshot, now: datetime, next_check_at: datetime | None,
 ) -> bool:

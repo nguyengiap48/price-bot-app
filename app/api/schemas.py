@@ -101,9 +101,10 @@ class TelegramLoginRequest(BaseModel):
     """Dữ liệu Telegram Login Widget; giữ cả trường lạ vì chữ ký phủ mọi trường."""
     model_config = ConfigDict(extra="allow")
 
-    id: int
-    auth_date: int
-    hash: str
+    # Không bắt buộc ở schema: thiếu trường thì verify_telegram_login trả 401 (không phải 422)
+    id: int | None = None
+    auth_date: int | None = None
+    hash: str | None = None
     first_name: str | None = None
     last_name: str | None = None
     username: str | None = None
