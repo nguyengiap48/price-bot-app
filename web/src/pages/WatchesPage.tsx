@@ -15,7 +15,8 @@ function WatchCard({ watch }: { watch: WatchOut }) {
   const queryClient = useQueryClient()
   const p = watch.product
   const [editing, setEditing] = useState(false)
-  const [price, setPrice] = useState(watch.target_price != null ? formatNumber(watch.target_price) : '')
+  const currentTarget = watch.target_price != null ? formatNumber(watch.target_price) : ''
+  const [price, setPrice] = useState(currentTarget)
   const [formError, setFormError] = useState<string | null>(null)
   const refresh = () => queryClient.invalidateQueries({ queryKey: WATCHES_KEY })
   const update = useMutation({
@@ -26,6 +27,18 @@ function WatchCard({ watch }: { watch: WatchOut }) {
     },
   })
   const remove = useMutation({ mutationFn: () => deleteWatch(watch.id), onSuccess: refresh })
+
+  // Mở/hủy sửa luôn quay về ngưỡng hiện tại, không giữ giá trị gõ dở
+  const startEdit = () => {
+    setPrice(currentTarget)
+    setFormError(null)
+    setEditing(true)
+  }
+  const cancelEdit = () => {
+    setPrice(currentTarget)
+    setFormError(null)
+    setEditing(false)
+  }
 
   const saveTarget = () => {
     setFormError(null)
@@ -72,13 +85,13 @@ function WatchCard({ watch }: { watch: WatchOut }) {
           <button type="button" onClick={saveTarget} disabled={update.isPending} className="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white">
             Lưu
           </button>
-          <button type="button" onClick={() => setEditing(false)} className="rounded-md px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100">
+          <button type="button" onClick={cancelEdit} className="rounded-md px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100">
             Hủy
           </button>
         </div>
       ) : (
         <div className="flex flex-wrap gap-2 text-sm">
-          <button type="button" onClick={() => setEditing(true)} className="rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-100">
+          <button type="button" onClick={startEdit} className="rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-100">
             Sửa ngưỡng
           </button>
           <button

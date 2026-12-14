@@ -10,8 +10,9 @@ export default function WatchPanel({ product }: { product: ProductOut }) {
   const me = useMe()
   const loggedIn = !!me.data
   const watches = useQuery({ queryKey: WATCHES_KEY, queryFn: fetchWatches, enabled: loggedIn })
-  // Ở cha: form được dựng lại khi danh sách watch tải lại sau khi lưu, thông báo vẫn còn
-  const [saved, setSaved] = useState(false)
+  // Ở cha: form được dựng lại khi danh sách watch tải lại sau khi lưu, thông báo vẫn còn.
+  // Ghi theo id sản phẩm: chuyển sang sản phẩm khác thì không mang thông báo theo.
+  const [savedFor, setSavedFor] = useState<number | null>(null)
 
   if (me.isPending) return null
   if (!loggedIn) {
@@ -26,7 +27,18 @@ export default function WatchPanel({ product }: { product: ProductOut }) {
   if (watches.isPending) return null
   const existing = watches.data?.find((w) => w.product_id === product.id)
   // key: dựng lại form (và giá trị điền sẵn) khi watch của sản phẩm thay đổi
-  return <WatchForm key={existing ? `${existing.id}-${existing.target_price}-${existing.notify_any_drop}` : 'new'} product={product} existing={existing} saved={saved} onSaved={setSaved} />
+  const formKey = existing
+    ? `${product.id}-${existing.id}-${existing.target_price}-${existing.notify_any_drop}-${existing.is_active}`
+    : `${product.id}-new`
+  return (
+    <WatchForm
+      key={formKey}
+      product={product}
+      existing={existing}
+      saved={savedFor === product.id}
+      onSaved={(v) => setSavedFor(v ? product.id : null)}
+    />
+  )
 }
 
 function WatchForm({
@@ -80,6 +92,11 @@ function WatchForm({
           </Link>
         )}
       </div>
+      {existing && !existing.is_active && (
+        <p className="mb-3 rounded-lg bg-slate-100 p-2 text-sm text-slate-700">
+          Theo dõi đang tạm dừng. Lưu lại sẽ bật lại theo dõi.
+        </p>
+      )}
       <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="block flex-1 text-sm text-slate-600">
           Báo khi giá ≤
@@ -96,7 +113,7 @@ function WatchForm({
           Báo mỗi khi giá giảm từ 1%
         </label>
         <button type="submit" disabled={save.isPending} className="rounded-md bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-50">
-          {existing ? 'Cập nhật' : 'Theo dõi giá'}
+          {!existing ? 'Theo dõi giá' : existing.is_active ? 'Cập nhật' : 'Bật lại & lưu'}
         </button>
       </form>
       {formError && <p className="mt-2 text-sm text-red-700">{formError}</p>}

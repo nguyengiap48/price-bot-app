@@ -78,4 +78,30 @@ describe('WatchPanel', () => {
     expect(screen.getByLabelText('Báo khi giá ≤')).toHaveValue('30.000.000')
     expect(screen.getByRole('link', { name: 'Quản lý' })).toHaveAttribute('href', '/me/watches')
   })
+
+  it('hiện tạm dừng', async () => {
+    mockFetch({ '/api/me': ME, '/api/watches': [{ ...WATCH_3, is_active: false }] })
+    renderPanel()
+    expect(await screen.findByText('Theo dõi đang tạm dừng. Lưu lại sẽ bật lại theo dõi.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Bật lại & lưu' })).toBeInTheDocument()
+  })
+
+  it('đổi sản phẩm không mang thông báo đã lưu', async () => {
+    mockFetch({ '/api/me': ME, '/api/watches': [], 'POST /api/watches': [201, WATCH_3] })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const view = (product: typeof PRODUCT_3) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <WatchPanel product={product} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(view(PRODUCT_3))
+    fireEvent.change(await screen.findByLabelText('Báo khi giá ≤'), { target: { value: '30.000.000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Theo dõi giá' }))
+    expect(await screen.findByText('Đã lưu theo dõi.')).toBeInTheDocument()
+    rerender(view({ ...PRODUCT_3, id: 4 }))
+    expect(screen.queryByText('Đã lưu theo dõi.')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Báo khi giá ≤')).toHaveValue('')
+  })
 })
