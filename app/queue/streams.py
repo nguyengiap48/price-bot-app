@@ -1,7 +1,7 @@
 """Redis Streams với consumer group: hàng đợi cào sản phẩm (mặc định) và các stream khác (tham số stream/group)."""
-from typing import Literal
-
+import logging
 import time
+from typing import Literal
 
 import redis.asyncio as aioredis
 from redis.exceptions import ResponseError
@@ -69,3 +69,17 @@ async def queue_lag(r: aioredis.Redis) -> int | None:
             lag = g.get("lag")
             return int(lag) if lag is not None else None
     return None
+
+
+logger = logging.getLogger("pricebot.queue")
+
+
+async def enqueue_new_product(queue: aioredis.Redis, product_id: int) -> bool:
+    """Đẩy job cào ngay; lỗi thì trả False và scheduler vẫn nhặt vì next_check_at = now."""
+    try:
+        await ensure_group(queue)
+        await enqueue_crawl(queue, product_id, "new")
+        return True
+    except Exception as exc:
+        logger.warning("Không đẩy được job cào sản phẩm %d (scheduler sẽ nhặt sau): %s", product_id, exc)
+        return False
