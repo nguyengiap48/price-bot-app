@@ -27,6 +27,8 @@ async def ctx(db_pool, queue):
     ("30tr", 30_000_000), ("30.5tr", 30_500_000), ("30 triệu", 30_000_000), ("500k", 500_000),
     ("30.000.000", 30_000_000), ("30,000,000", 30_000_000), ("30000000", 30_000_000),
     ("abc", None), ("0", None), ("-5", None), ("", None),
+    # Final review I-3: không làm tròn xuống 1 đ; M-1: "30.5" không phải 305 đ
+    ("8.2tr", 8_200_000), ("4.1tr", 4_100_000), ("1.1k", 1_100), ("30.5", None), ("1,5", None), ("1.2345", None),
 ])
 def test_parse_price_arg(raw, expected):
     assert parse_price_arg(raw) == expected
@@ -94,3 +96,18 @@ async def test_unwatch(ctx, db_pool):
     assert (await unwatch_reply(ctx, 1, "/unwatch x")).startswith("Cú pháp")
     assert await unwatch_reply(ctx, 1, f"/unwatch {wid}") == f"🗑️ Đã bỏ theo dõi #{wid}."
     assert await db_pool.fetchval("SELECT count(*) FROM watches") == 0
+
+
+async def test_mywatches_fits_telegram_limit(ctx, db_pool):
+    # Final review I-4: tin quá 4096 ký tự thì Telegram từ chối, người dùng không nhận được gì
+    await db_pool.execute("INSERT INTO users (chat_id) VALUES (1)")
+    for i in range(40):
+        pid = await db_pool.fetchval(
+            "INSERT INTO products (shop, external_id, canonical_url, status, title, current_price) "
+            "VALUES ('tiki', $1, $2, 'active', $3, 12345678) RETURNING id",
+            str(i), f"https://tiki.vn/product-p{i}.html", "Điện thoại rất dài " * 8)
+        await db_pool.execute("INSERT INTO watches (chat_id, product_id, target_price, is_active) VALUES (1, $1, 1000, $2)",
+                              pid, i < 30)
+    reply = await mywatches_reply(ctx, 1)
+    assert len(reply) < 4096
+    assert "và 15 theo dõi khác" in reply

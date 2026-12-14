@@ -1,5 +1,6 @@
 """Nhãn đánh giá giá (spec 6.7): Giá tốt / Nghi sale ảo / Bình thường / Chưa đủ dữ liệu."""
 from datetime import datetime, timedelta
+from statistics import median
 from typing import Literal
 
 PriceLabel = Literal["good", "fake_sale", "normal", "insufficient_data"]
@@ -18,8 +19,10 @@ def price_label(
     if current is None or first_recorded_at is None or now - first_recorded_at < MIN_HISTORY:
         return "insufficient_data"
     # Sale ảo xét trước "giá tốt": nhãn cảnh báo về banner giảm giá, dù giá bằng mức thấp cũ
+    # "Mức trước khi nâng" = trung vị các giá trước đỉnh (không lấy giá thấp nhất: một lần giảm thoáng qua
+    # sẽ khiến dao động ±5% bình thường trông như "nâng giá 10%")
     for j in range(1, len(prices_30d)):
-        pre = min(prices_30d[:j])
+        pre = median(prices_30d[:j])
         peak = prices_30d[j]
         if peak >= pre * RAISE_MIN and current <= peak * DROP_FROM_PEAK and current >= pre:
             return "fake_sale"

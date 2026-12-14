@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import pytest
 
 from app.products.labels import price_label
 
@@ -35,3 +36,13 @@ def test_small_wiggle_is_normal():
 
 def test_real_discount_below_pre_raise_is_good():
     assert price_label(90, 90, OLD, [100, 120, 90], NOW) == "good"
+
+
+@pytest.mark.parametrize("prices", [[100, 95, 100, 105, 101], [100, 96, 100, 104, 106, 102], [100, 90, 100, 97]])
+def test_ordinary_swings_are_not_fake_sale(prices):
+    # Final review I-1: dao động thường (mỗi bước ≤ 5%) không phải "nâng giá rồi giảm"
+    assert price_label(prices[-1], 90, OLD, prices, NOW) != "fake_sale"
+
+
+def test_two_step_raise_then_discount_is_fake_sale():
+    assert price_label(105, 100, OLD, [100, 105, 115, 105], NOW) == "fake_sale"

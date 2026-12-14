@@ -7,7 +7,6 @@ from datetime import datetime
 
 import asyncpg
 
-from app.products import repo as products_repo
 from app.watches import repo
 
 
@@ -36,7 +35,9 @@ async def create_watch(
     """Tạo hoặc cập nhật watch (upsert) → (watch, product, created)."""
     async with pool.acquire() as conn, conn.transaction():
         await _lock_user(conn, chat_id)
-        product = await products_repo.get_product(conn, product_id)
+        # Khóa product trước watch, cùng thứ tự với worker (product → watch): tránh deadlock khi lưu lại
+        # theo dõi đúng lúc worker đang ghi giá sản phẩm đó
+        product = await conn.fetchrow("SELECT * FROM products WHERE id = $1 FOR UPDATE", product_id)
         if product is None:
             raise ProductNotFound(product_id)
         if await repo.count_active(conn, chat_id, exclude_product_id=product_id) >= limit:

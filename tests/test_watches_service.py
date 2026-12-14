@@ -42,3 +42,22 @@ async def test_create_returns_watch_product_created(db_pool):
     assert created and product["id"] == pid and watch["notify_any_drop"]
     _, _, created2 = await create_watch(db_pool, 1, pid, 50, False, NOW, LIMIT)
     assert not created2
+
+
+async def test_resave_while_worker_holds_product_does_not_deadlock(db_pool):
+    # Final review I-2: worker khóa product → watch; create_watch phải khóa theo cùng thứ tự
+    from app.watches.repo import active_watchers
+
+    await db_pool.execute("INSERT INTO users (chat_id) VALUES (1)")
+    [pid] = await _products(db_pool, 1)
+    await create_watch(db_pool, 1, pid, 100, False, NOW, LIMIT)
+    async with db_pool.acquire() as worker:
+        tx = worker.transaction()
+        await tx.start()
+        await worker.execute("SELECT 1 FROM products WHERE id = $1 FOR UPDATE", pid)
+        resave = asyncio.create_task(create_watch(db_pool, 1, pid, 90, True, NOW, LIMIT))
+        await asyncio.sleep(0.3)
+        await asyncio.wait_for(active_watchers(worker, pid), 5)
+        await tx.commit()
+    watch, _, _ = await asyncio.wait_for(resave, 5)
+    assert watch["target_price"] == 90

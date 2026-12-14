@@ -6,6 +6,7 @@ import html
 import re
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 
 import asyncpg
 import httpx
@@ -32,9 +33,14 @@ BAD_PRICE = "Giá không hợp lệ. Ví dụ: 30000000, 30.000.000, 30tr, 500k.
 RATE_LIMITED = "Bạn thêm theo dõi quá nhanh, vui lòng thử lại sau ít phút."
 UNWATCH_USAGE = "Cú pháp: <code>/unwatch &lt;id&gt;</code>"
 
-_PRICE_RE = re.compile(r"^(\d+(?:[.,]\d+)*)\s*(k|tr|triệu|trieu)?$")
+# Có đơn vị: số thập phân ("30.5tr"). Không đơn vị: số nguyên hoặc nhóm nghìn đủ 3 chữ số ("30.000.000");
+# "30.5" / "1,5" không đoán là 305 đ / 15 đ mà báo sai cú pháp.
+_PRICE_SUFFIX_RE = re.compile(r"^(\d+(?:[.,]\d+)?)\s*(k|tr|triệu|trieu)$")
+_PRICE_PLAIN_RE = re.compile(r"^(?:\d+|\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+)$")
 _MULTIPLIER = {"k": 1_000, "tr": 1_000_000, "triệu": 1_000_000, "trieu": 1_000_000}
 MAX_PRICE = 10**12
+MYWATCHES_MAX_LINES = 25  # tin Telegram tối đa 4096 ký tự
+TITLE_MAX = 60
 
 
 @dataclass
@@ -46,17 +52,17 @@ class BotCtx:
 
 def parse_price_arg(s: str) -> int | None:
     """"30000000", "30.000.000", "30,000,000", "30tr", "30.5tr", "30 triệu", "500k" → số đồng; sai → None."""
-    m = _PRICE_RE.match((s or "").strip().lower())
-    if not m:
-        return None
-    number, suffix = m.groups()
-    if suffix:
-        try:
-            value = int(float(number.replace(",", ".")) * _MULTIPLIER[suffix])
-        except ValueError:
+    text = (s or "").strip().lower()
+    if m := _PRICE_SUFFIX_RE.match(text):
+        number, suffix = m.groups()
+        try:  # Decimal: "8.2tr" phải ra đúng 8.200.000, float cho 8.199.999
+            value = int((Decimal(number.replace(",", ".")) * _MULTIPLIER[suffix]).to_integral_value())
+        except InvalidOperation:
             return None
+    elif _PRICE_PLAIN_RE.match(text):
+        value = int(text.replace(".", "").replace(",", ""))
     else:
-        value = int(number.replace(".", "").replace(",", ""))
+        return None
     return value if 0 < value < MAX_PRICE else None
 
 
@@ -125,11 +131,16 @@ async def mywatches_reply(ctx: BotCtx, chat_id: int) -> str:
     if not rows:
         return "Bạn chưa theo dõi sản phẩm nào. Dùng /watch &lt;link&gt; để bắt đầu."
     lines = ["<b>📋 Sản phẩm bạn đang theo dõi:</b>"]
-    for w, p in rows:
+    for w, p in rows[:MYWATCHES_MAX_LINES]:
         price = fmt_vnd(p["current_price"]) if p["current_price"] is not None else "chưa có giá"
         cond = f"≤ {fmt_vnd(w['target_price'])}" if w["target_price"] is not None else "báo khi giảm"
         paused = " • tạm dừng" if not w["is_active"] else ""
-        lines.append(f"#{w['id']} • {html.escape(p['title'] or 'Sản phẩm')} — {price} • {cond}{paused}")
+        title = p["title"] or "Sản phẩm"
+        if len(title) > TITLE_MAX:
+            title = title[:TITLE_MAX - 1].rstrip() + "…"
+        lines.append(f"#{w['id']} • {html.escape(title)} — {price} • {cond}{paused}")
+    if len(rows) > MYWATCHES_MAX_LINES:
+        lines.append(f"…và {len(rows) - MYWATCHES_MAX_LINES} theo dõi khác.")
     if settings.PUBLIC_BASE_URL:
         lines.append(f"\nQuản lý: {html.escape(settings.PUBLIC_BASE_URL)}/me/watches")
     lines.append("Bỏ theo dõi: /unwatch &lt;id&gt;")
