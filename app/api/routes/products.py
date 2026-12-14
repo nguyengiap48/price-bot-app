@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from app.api.deps import get_http, get_pool, get_queue
 from app.api.products import enqueue_new_product, since_for, to_product_out, within_add_limit
 from app.api.schemas import (
-    AddProductRequest, ProductDetail, ProductHistoryResponse, ProductOut, ProductRangeKey, ProductStats,
+    AddProductRequest, ProductDetail, ProductDrop, ProductHistoryResponse, ProductOut, ProductRangeKey, ProductStats,
 )
 from app.config import settings
 from app.products import repo
@@ -48,6 +48,14 @@ async def add_product(
         # Job đã nằm trong hàng đợi: dời lịch như lease của scheduler để không bị đẩy trùng
         await repo.defer_product(pool, row["id"], now + CLAIM_LEASE)
     return to_product_out(row)
+
+
+@router.get("/top-drops", response_model=list[ProductDrop])
+async def top_drops(limit: int = Query(8, ge=1, le=20), pool: asyncpg.Pool = Depends(get_pool)) -> list[ProductDrop]:
+    """Khai báo trước /{product_id} để không bị route đó nuốt."""
+    rows = await repo.top_drops(pool, datetime.now(timezone.utc), repo.DROP_24H_MIN_PERCENT, limit)
+    return [ProductDrop(product=to_product_out(r), previous_price=r["previous_price"],
+                        drop_percent=float(r["drop_percent"])) for r in rows]
 
 
 @router.get("/{product_id}", response_model=ProductDetail)

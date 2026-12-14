@@ -132,3 +132,34 @@ async def test_shop_health_counts_recent_failures(db_pool):
     await repo.record_failure(db_pool, b, "parse_error", NOW)
     await repo.record_failure(db_pool, c, "not_found", NOW - timedelta(hours=1))
     assert await repo.shop_health(db_pool, NOW) == {"tiki": (2, 1), "cellphones": (1, 0)}
+
+
+async def _drop_product(pool, parsed, old_price, current, *, old_at=NOW - timedelta(hours=30), in_stock=True,
+                        status="active"):
+    pid = await _new(pool, parsed)
+    await pool.execute("INSERT INTO product_prices (product_id, price, recorded_at) VALUES ($1, $2, $3)",
+                       pid, old_price, old_at)
+    await pool.execute("INSERT INTO product_prices (product_id, price, recorded_at) VALUES ($1, $2, $3)",
+                       pid, current, NOW - timedelta(hours=1))
+    await pool.execute("UPDATE products SET current_price = $2, in_stock = $3, status = $4 WHERE id = $1",
+                       pid, current, in_stock, status)
+    return pid
+
+
+async def test_top_drops_compares_with_price_24h_ago(db_pool):
+    a = await _drop_product(db_pool, P1, 100, 80)
+    await _drop_product(db_pool, P2, 100, 97)  # giảm 3% < 5%
+    await _drop_product(db_pool, P3, 100, 50, old_at=NOW - timedelta(hours=2))  # chưa có giá 24h trước
+    await _drop_product(db_pool, parse_product_url("https://tiki.vn/p-p4.html"), 100, 70, in_stock=False)
+    await _drop_product(db_pool, parse_product_url("https://tiki.vn/p-p5.html"), 100, 70, status="broken")
+    rows = await repo.top_drops(db_pool, NOW, 5.0, 8)
+    assert [(r["id"], r["previous_price"], float(r["drop_percent"])) for r in rows] == [(a, 100, 20.0)]
+
+
+async def test_top_drops_orders_and_limits(db_pool):
+    await _drop_product(db_pool, P1, 100, 90)
+    b = await _drop_product(db_pool, P2, 100, 70)
+    c = await _drop_product(db_pool, P3, 100, 80)
+    rows = await repo.top_drops(db_pool, NOW, 5.0, 2)
+    assert [r["id"] for r in rows] == [b, c]
+    assert [float(r["drop_percent"]) for r in rows] == [30.0, 20.0]

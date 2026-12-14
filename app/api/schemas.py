@@ -68,6 +68,12 @@ class ProductDetail(ProductOut):
     price_label: PriceLabel
 
 
+class ProductDrop(BaseModel):
+    product: ProductOut
+    previous_price: int
+    drop_percent: float
+
+
 class ProductPricePoint(BaseModel):
     t: datetime
     price: int

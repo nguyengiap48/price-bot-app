@@ -118,3 +118,22 @@ async def test_detail_label_null_price(api_client, app_obj):
     pid = (await api_client.post("/api/products", json={"url": TIKI})).json()["id"]
     await _seed_history(app_obj, pid)
     assert (await api_client.get(f"/api/products/{pid}")).json()["price_label"] == "insufficient_data"
+
+
+async def test_top_drops_route_not_shadowed(api_client, app_obj):
+    pid = (await api_client.post("/api/products", json={"url": TIKI})).json()["id"]
+    now = datetime.now(timezone.utc)
+    async with app_obj.state.pool.acquire() as conn:
+        await conn.executemany("INSERT INTO product_prices (product_id, price, recorded_at) VALUES ($1, $2, $3)",
+                               [(pid, 200, now - timedelta(hours=30)), (pid, 150, now - timedelta(hours=1))])
+        await conn.execute("UPDATE products SET current_price = 150, in_stock = TRUE, status = 'active' "
+                           "WHERE id = $1", pid)
+    r = await api_client.get("/api/products/top-drops")
+    assert r.status_code == 200
+    [item] = r.json()
+    assert (item["product"]["id"], item["previous_price"], item["drop_percent"]) == (pid, 200, 25.0)
+
+
+async def test_top_drops_limit_validation(api_client):
+    assert (await api_client.get("/api/products/top-drops?limit=0")).status_code == 422
+    assert (await api_client.get("/api/products/top-drops?limit=21")).status_code == 422

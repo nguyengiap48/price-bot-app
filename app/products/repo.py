@@ -16,6 +16,7 @@ PRICE_REFRESH_AFTER = timedelta(hours=24)  # ghi lại giá dù không đổi đ
 
 Executor = asyncpg.Connection | asyncpg.Pool
 SHOP_HEALTH_WINDOW = timedelta(hours=6)
+DROP_24H_MIN_PERCENT = 5.0  # "Giảm giá mạnh 24h": giảm ít nhất 5% so với giá 24 giờ trước
 CLAIM_LEASE = timedelta(hours=1)  # job đã đẩy mà chưa cào xong sau 1 giờ thì scheduler đẩy lại
 
 
@@ -85,6 +86,28 @@ async def label_inputs(conn: Executor, product_id: int, now: datetime) -> tuple[
         product_id, now,
     )
     return first, [r["price"] for r in rows]
+
+
+async def top_drops(conn: Executor, now: datetime, min_percent: float, limit: int) -> list[asyncpg.Record]:
+    """Sản phẩm giảm giá mạnh nhất so với giá đang có hiệu lực 24 giờ trước."""
+    return await conn.fetch(
+        """
+        SELECT p.*, prev.price AS previous_price,
+               ROUND((prev.price - p.current_price) * 100.0 / prev.price, 1) AS drop_percent
+        FROM products p
+        CROSS JOIN LATERAL (
+            SELECT price FROM product_prices
+            WHERE product_id = p.id AND recorded_at <= $1::timestamptz - INTERVAL '24 hours'
+            ORDER BY recorded_at DESC LIMIT 1
+        ) prev
+        WHERE p.status = 'active' AND p.in_stock IS TRUE AND p.current_price IS NOT NULL
+          AND prev.price > 0 AND p.current_price < prev.price
+          AND (prev.price - p.current_price) * 100.0 / prev.price >= $2
+        ORDER BY drop_percent DESC, p.id
+        LIMIT $3
+        """,
+        now, min_percent, limit,
+    )
 
 
 async def product_history(conn: Executor, product_id: int, since: datetime | None) -> list[asyncpg.Record]:

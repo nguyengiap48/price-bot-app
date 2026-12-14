@@ -358,6 +358,28 @@
         "title": "ProductDetail",
         "type": "object"
       },
+      "ProductDrop": {
+        "properties": {
+          "drop_percent": {
+            "title": "Drop Percent",
+            "type": "number"
+          },
+          "previous_price": {
+            "title": "Previous Price",
+            "type": "integer"
+          },
+          "product": {
+            "$ref": "#/components/schemas/ProductOut"
+          }
+        },
+        "required": [
+          "product",
+          "previous_price",
+          "drop_percent"
+        ],
+        "title": "ProductDrop",
+        "type": "object"
+      },
       "ProductHistoryResponse": {
         "properties": {
           "points": {
@@ -1147,6 +1169,56 @@
           }
         },
         "summary": "Add Product",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/api/products/top-drops": {
+      "get": {
+        "description": "Khai báo trước /{product_id} để không bị route đó nuốt.",
+        "operationId": "top_drops_api_products_top_drops_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 8,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProductDrop"
+                  },
+                  "title": "Response Top Drops Api Products Top Drops Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Top Drops",
         "tags": [
           "products"
         ]
