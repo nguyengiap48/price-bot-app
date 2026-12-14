@@ -427,13 +427,13 @@ export interface components {
          */
         TelegramLoginRequest: {
             /** Auth Date */
-            auth_date: number;
+            auth_date?: number | null;
             /** First Name */
             first_name?: string | null;
             /** Hash */
-            hash: string;
+            hash?: string | null;
             /** Id */
-            id: number;
+            id?: number | null;
             /** Last Name */
             last_name?: string | null;
             /** Photo Url */

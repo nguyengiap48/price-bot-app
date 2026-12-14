@@ -651,8 +651,15 @@
         "description": "Dữ liệu Telegram Login Widget; giữ cả trường lạ vì chữ ký phủ mọi trường.",
         "properties": {
           "auth_date": {
-            "title": "Auth Date",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auth Date"
           },
           "first_name": {
             "anyOf": [
@@ -666,12 +673,26 @@
             "title": "First Name"
           },
           "hash": {
-            "title": "Hash",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hash"
           },
           "id": {
-            "title": "Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
           },
           "last_name": {
             "anyOf": [
@@ -707,11 +728,6 @@
             "title": "Username"
           }
         },
-        "required": [
-          "id",
-          "auth_date",
-          "hash"
-        ],
         "title": "TelegramLoginRequest",
         "type": "object"
       },
