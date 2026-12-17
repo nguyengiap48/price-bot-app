@@ -117,3 +117,11 @@ async def test_watch_shopee_not_enqueued(ctx, db_pool, queue):
     reply = await watch_reply(ctx, 1, "an", "/watch https://shopee.vn/product/1/2 500k", NOW)
     assert "Đang theo dõi" in reply
     assert await queue.xlen(STREAM_CRAWL) == 0
+
+
+async def test_watch_shopee_overloaded(ctx, db_pool, monkeypatch):
+    from app.api.routes.watches import SHOPEE_OVERLOADED_MSG
+    from app.config import settings
+    monkeypatch.setattr(settings, "SHOPEE_DAILY_PAGE_BUDGET", 1)
+    reply = await watch_reply(ctx, 1, "an", "/watch https://shopee.vn/product/1/2 500k", NOW)
+    assert reply == SHOPEE_OVERLOADED_MSG

@@ -106,8 +106,8 @@ async def watch_reply(ctx: BotCtx, chat_id: int, username: str | None, text: str
     try:
         watch, product, _ = await create_watch(ctx.pool, chat_id, product["id"], target, target is None, now,
                                                settings.WATCH_LIMIT)
-    except WatchLimitReached:
-        return html.escape(limit_msg())
+    except WatchLimitReached as exc:
+        return html.escape(limit_msg(exc))
     lines = [f"✅ Đang theo dõi: <b>{html.escape(product['title'] or 'sản phẩm')}</b>"]
     lines.append(f"Báo khi giá ≤ {fmt_vnd(target)}" if target is not None else "Báo mỗi khi giá giảm từ 1%")
     if not product["title"]:
