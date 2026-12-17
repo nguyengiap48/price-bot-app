@@ -20,7 +20,7 @@ from app.config import settings
 from app.products import repo as products_repo
 from app.products.repo import CLAIM_LEASE
 from app.queue.streams import enqueue_new_product
-from app.shops import SHORT_LINK_MSG, ShortLinkUnresolved, UnsupportedUrl, resolve_and_parse
+from app.shops import SHORT_LINK_MSG, ShortLinkUnresolved, UnsupportedUrl, is_agent_shop, resolve_and_parse
 from app.watches import repo as watches_repo
 from app.watches.service import WatchLimitReached, create_watch
 
@@ -101,7 +101,7 @@ async def watch_reply(ctx: BotCtx, chat_id: int, username: str | None, text: str
         return html.escape(UNSUPPORTED_MSG)
     await ensure_chat_user(ctx.pool, chat_id, username)
     product, created = await products_repo.upsert_product(ctx.pool, parsed, now)
-    if created and await enqueue_new_product(ctx.queue, product["id"]):
+    if created and not is_agent_shop(parsed.shop) and await enqueue_new_product(ctx.queue, product["id"]):
         await products_repo.defer_product(ctx.pool, product["id"], now + CLAIM_LEASE)
     try:
         watch, product, _ = await create_watch(ctx.pool, chat_id, product["id"], target, target is None, now,

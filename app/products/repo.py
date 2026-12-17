@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 import asyncpg
 
 from app.products.schedule import BROKEN_AFTER, UNAVAILABLE_AFTER_NOT_FOUND, next_check_after_failure
+from app.shops import AGENT_SHOPS
 from app.shops.base import ParsedUrl, ProductSnapshot
 
 PRICE_REFRESH_AFTER = timedelta(hours=24)  # ghi lại giá dù không đổi để biểu đồ liền mạch
@@ -188,10 +189,10 @@ async def claim_due_products(
     async with conn.transaction():
         ids = [r["id"] for r in await conn.fetch(
             """
-            SELECT id FROM products WHERE next_check_at <= $1
+            SELECT id FROM products WHERE next_check_at <= $1 AND shop <> ALL($3::text[])
             ORDER BY next_check_at LIMIT $2 FOR UPDATE SKIP LOCKED
             """,
-            now, limit,
+            now, limit, sorted(AGENT_SHOPS),
         )]
         if ids:
             await conn.execute("UPDATE products SET next_check_at = $2 WHERE id = ANY($1)", ids, now + lease)

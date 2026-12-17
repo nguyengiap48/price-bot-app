@@ -60,6 +60,8 @@ async def process_product(ctx: WorkerContext, product_id: int, enqueued_at: floa
     except KeyError:
         logger.error("Sản phẩm %d thuộc sàn không còn hỗ trợ: %s", product_id, shop)
         return "skipped"
+    if adapter.agent_only:
+        return "skipped"  # do máy đọc gửi giá về; job lạc vào hàng đợi thì bỏ qua
 
     wait = await ctx.limiter.reserve(shop)
     if wait > MAX_RATE_WAIT_SECONDS:

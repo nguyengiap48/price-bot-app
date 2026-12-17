@@ -151,3 +151,11 @@ async def test_top_drops_route_not_shadowed(api_client, app_obj):
 async def test_top_drops_limit_validation(api_client):
     assert (await api_client.get("/api/products/top-drops?limit=0")).status_code == 422
     assert (await api_client.get("/api/products/top-drops?limit=21")).status_code == 422
+
+
+async def test_add_shopee_product_not_enqueued(api_client, app_obj):
+    r = await api_client.post("/api/products", json={"url": "https://shopee.vn/Tai-nghe-i.1541796848.52157713787"})
+    assert r.status_code == 201 and r.json()["shop"] == "shopee"
+    assert await app_obj.state.queue.xlen(STREAM_CRAWL) == 0
+    nxt = await app_obj.state.pool.fetchval("SELECT next_check_at FROM products WHERE id = $1", r.json()["id"])
+    assert nxt <= datetime.now(timezone.utc)

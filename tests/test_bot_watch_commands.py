@@ -111,3 +111,9 @@ async def test_mywatches_fits_telegram_limit(ctx, db_pool):
     reply = await mywatches_reply(ctx, 1)
     assert len(reply) < 4096
     assert "và 15 theo dõi khác" in reply
+
+
+async def test_watch_shopee_not_enqueued(ctx, db_pool, queue):
+    reply = await watch_reply(ctx, 1, "an", "/watch https://shopee.vn/product/1/2 500k", NOW)
+    assert "Đang theo dõi" in reply
+    assert await queue.xlen(STREAM_CRAWL) == 0

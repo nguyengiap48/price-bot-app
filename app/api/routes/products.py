@@ -14,7 +14,7 @@ from app.config import settings
 from app.products import repo
 from app.products.labels import price_label
 from app.products.repo import CLAIM_LEASE
-from app.shops import SHORT_LINK_MSG, ShortLinkUnresolved, UnsupportedUrl, resolve_and_parse
+from app.shops import SHORT_LINK_MSG, ShortLinkUnresolved, UnsupportedUrl, is_agent_shop, resolve_and_parse
 
 router = APIRouter(prefix="/api/products", tags=["products"])
 
@@ -46,7 +46,7 @@ async def add_product(
     row, created = await repo.upsert_product(pool, parsed, now)
     if not created:
         response.status_code = 200
-    elif await enqueue_new_product(queue, row["id"]):
+    elif not is_agent_shop(parsed.shop) and await enqueue_new_product(queue, row["id"]):
         # Job đã nằm trong hàng đợi: dời lịch như lease của scheduler để không bị đẩy trùng
         await repo.defer_product(pool, row["id"], now + CLAIM_LEASE)
     return to_product_out(row)
