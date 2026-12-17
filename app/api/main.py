@@ -2,12 +2,13 @@ from contextlib import asynccontextmanager
 
 import redis.asyncio as aioredis
 from fastapi import FastAPI
-from prometheus_client import CollectorRegistry
+from prometheus_client import CollectorRegistry, Counter
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.config import settings
 from app.db import create_db_pool
-from app.api.routes import auth, health, market, products, watches
+from app.api.routes import agent, auth, health, market, products, watches
+from app.api.routes.agent import AgentBodyLimitMiddleware
 from app.queue import create_queue_client
 from app.shops.http import create_shop_client
 
@@ -56,9 +57,16 @@ def create_app(
     application.include_router(products.router)
     application.include_router(auth.router)
     application.include_router(watches.router)
+    application.include_router(agent.router)
+    application.add_middleware(AgentBodyLimitMiddleware)
 
     # Registry riêng cho mỗi app để tạo nhiều app (trong test) không bị trùng metric.
-    Instrumentator(registry=CollectorRegistry()).instrument(application).expose(
+    registry = CollectorRegistry()
+    # Kết quả máy đọc Shopee: cùng tên metric với worker để dashboard gộp theo sàn
+    application.state.agent_crawl_total = Counter(
+        "product_crawl_total", "Số lần cào giá sản phẩm theo sàn và kết quả", ["shop", "result"], registry=registry,
+    )
+    Instrumentator(registry=registry).instrument(application).expose(
         application, endpoint="/metrics", include_in_schema=False
     )
     return application

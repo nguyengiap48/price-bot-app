@@ -178,3 +178,12 @@ async def test_redis_down_during_alert_leaves_crawl_message_pending(db_pool, que
         await handle_message(tiki_ctx, mid, fields)
     assert (await queue.xpending(STREAM_CRAWL, GROUP))["pending"] == 1
     assert (await repo.get_product(db_pool, tiki_product_id))["current_price"] is None
+
+
+async def test_worker_skips_agent_shop(db_pool, tiki_ctx, calls):
+    from app.products import repo as products_repo
+    from app.shops import parse_product_url as parse
+    row, _ = await products_repo.upsert_product(db_pool, parse("https://shopee.vn/product/1/2"), NOW)
+    assert await process_product(tiki_ctx, row["id"]) == "skipped"
+    assert calls == []
+    assert (await products_repo.get_product(db_pool, row["id"]))["fail_count"] == 0

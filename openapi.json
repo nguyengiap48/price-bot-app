@@ -16,6 +16,257 @@
         "title": "AddProductRequest",
         "type": "object"
       },
+      "AgentClaim": {
+        "properties": {
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "title": "AgentClaim",
+        "type": "object"
+      },
+      "AgentConfig": {
+        "properties": {
+          "min_page_gap_seconds": {
+            "title": "Min Page Gap Seconds",
+            "type": "integer"
+          },
+          "pages_left_today": {
+            "title": "Pages Left Today",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "min_page_gap_seconds",
+          "pages_left_today"
+        ],
+        "title": "AgentConfig",
+        "type": "object"
+      },
+      "AgentHeartbeat": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "needs_login",
+              "captcha",
+              "paused"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 40,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "status"
+        ],
+        "title": "AgentHeartbeat",
+        "type": "object"
+      },
+      "AgentJob": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "product",
+            "enum": [
+              "product"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "product_id": {
+            "title": "Product Id",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "url",
+          "product_id",
+          "item_id"
+        ],
+        "title": "AgentJob",
+        "type": "object"
+      },
+      "AgentProductData": {
+        "properties": {
+          "image_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "pattern": "^https://",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "in_stock": {
+            "title": "In Stock",
+            "type": "boolean"
+          },
+          "list_price": {
+            "anyOf": [
+              {
+                "maximum": 100000000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List Price"
+          },
+          "pre_voucher_price": {
+            "anyOf": [
+              {
+                "maximum": 100000000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pre Voucher Price"
+          },
+          "price": {
+            "maximum": 100000000000.0,
+            "minimum": 1.0,
+            "title": "Price",
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "voucher_info": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voucher Info"
+          }
+        },
+        "required": [
+          "title",
+          "price",
+          "in_stock"
+        ],
+        "title": "AgentProductData",
+        "type": "object"
+      },
+      "AgentResult": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentProductData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_found",
+                  "parse_error",
+                  "needs_login",
+                  "captcha"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "job_id": {
+            "maxLength": 120,
+            "title": "Job Id",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "job_id",
+          "ok"
+        ],
+        "title": "AgentResult",
+        "type": "object"
+      },
+      "AgentResultOut": {
+        "properties": {
+          "status": {
+            "enum": [
+              "applied",
+              "ignored"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "AgentResultOut",
+        "type": "object"
+      },
       "AuthConfig": {
         "properties": {
           "bot_username": {
@@ -226,6 +477,17 @@
       },
       "ProductDetail": {
         "properties": {
+          "agent_stale": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Stale"
+          },
           "current_price": {
             "anyOf": [
               {
@@ -286,6 +548,17 @@
             ],
             "title": "List Price"
           },
+          "pre_voucher_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pre Voucher Price"
+          },
           "price_label": {
             "enum": [
               "good",
@@ -338,6 +611,17 @@
               }
             ],
             "title": "Variant Label"
+          },
+          "voucher_info": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voucher Info"
           }
         },
         "required": [
@@ -474,6 +758,17 @@
             ],
             "title": "List Price"
           },
+          "pre_voucher_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pre Voucher Price"
+          },
           "shop": {
             "title": "Shop",
             "type": "string"
@@ -513,6 +808,17 @@
               }
             ],
             "title": "Variant Label"
+          },
+          "voucher_info": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voucher Info"
           }
         },
         "required": [
@@ -913,6 +1219,112 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/agent/heartbeat": {
+      "post": {
+        "operationId": "heartbeat_api_agent_heartbeat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentHeartbeat"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentConfig"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Heartbeat",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/agent/jobs/claim": {
+      "post": {
+        "operationId": "claim_api_agent_jobs_claim_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentClaim"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Claim",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/agent/jobs/result": {
+      "post": {
+        "operationId": "result_api_agent_jobs_result_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentResult"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentResultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "description": "Payload quá lớn"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Result",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
     "/api/auth/config": {
       "get": {
         "operationId": "auth_config_api_auth_config_get",

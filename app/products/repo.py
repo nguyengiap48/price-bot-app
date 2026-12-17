@@ -3,6 +3,7 @@
 Các hàm một câu lệnh nhận asyncpg Connection hoặc Pool (cùng API fetch/execute).
 `claim_due_products` cần Connection vì mở transaction.
 """
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
@@ -10,6 +11,7 @@ from datetime import datetime, timedelta
 import asyncpg
 
 from app.products.schedule import BROKEN_AFTER, UNAVAILABLE_AFTER_NOT_FOUND, next_check_after_failure
+from app.shops import AGENT_SHOPS
 from app.shops.base import ParsedUrl, ProductSnapshot
 
 PRICE_REFRESH_AFTER = timedelta(hours=24)  # ghi lại giá dù không đổi để biểu đồ liền mạch
@@ -27,6 +29,16 @@ async def _connection(conn: Executor) -> AsyncIterator[asyncpg.Connection]:
             yield c
     else:
         yield conn
+
+
+def decode_voucher_info(value: object) -> dict | None:
+    """Cột JSONB đọc ra chuỗi (pool không đăng ký codec json)."""
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        return value
+    decoded = json.loads(value)
+    return decoded if isinstance(decoded, dict) else None
 
 
 async def upsert_product(conn: Executor, parsed: ParsedUrl, now: datetime) -> tuple[asyncpg.Record, bool]:
@@ -128,11 +140,13 @@ async def record_success_locked(
         """
         UPDATE products SET status = 'active', fail_count = 0, last_error = NULL,
             title = $2, image_url = $3, current_price = $4, list_price = $5, in_stock = $6,
-            variant_label = COALESCE($7, variant_label), last_checked_at = $8, next_check_at = $9
+            variant_label = COALESCE($7, variant_label), last_checked_at = $8, next_check_at = $9,
+            pre_voucher_price = $10, voucher_info = $11::jsonb
         WHERE id = $1
         """,
         product_id, snap.title or None, snap.image_url, snap.price, snap.list_price, snap.in_stock,
-        snap.variant_label, now, next_check_at,
+        snap.variant_label, now, next_check_at, snap.pre_voucher_price,
+        json.dumps(snap.voucher_info) if snap.voucher_info is not None else None,
     )
     # Chỉ ghi lịch sử khi giá/tồn kho đổi hoặc bản ghi trước đã quá 24h (idempotent khi xử lý lại)
     inserted = await conn.fetchval(
@@ -141,13 +155,13 @@ async def record_success_locked(
             SELECT price, in_stock, recorded_at FROM product_prices
             WHERE product_id = $1 ORDER BY recorded_at DESC LIMIT 1
         )
-        INSERT INTO product_prices (product_id, price, list_price, in_stock, recorded_at)
-        SELECT $1, $2, $3, $4, $5
+        INSERT INTO product_prices (product_id, price, list_price, in_stock, recorded_at, pre_voucher_price)
+        SELECT $1, $2, $3, $4, $5, $7
         WHERE NOT EXISTS (SELECT 1 FROM last)
            OR EXISTS (SELECT 1 FROM last WHERE price <> $2 OR in_stock IS DISTINCT FROM $4 OR recorded_at <= $5::timestamptz - $6::interval)
         RETURNING id
         """,
-        product_id, snap.price, snap.list_price, snap.in_stock, now, PRICE_REFRESH_AFTER,
+        product_id, snap.price, snap.list_price, snap.in_stock, now, PRICE_REFRESH_AFTER, snap.pre_voucher_price,
     )
     return inserted is not None
 
@@ -188,10 +202,10 @@ async def claim_due_products(
     async with conn.transaction():
         ids = [r["id"] for r in await conn.fetch(
             """
-            SELECT id FROM products WHERE next_check_at <= $1
+            SELECT id FROM products WHERE next_check_at <= $1 AND shop <> ALL($3::text[])
             ORDER BY next_check_at LIMIT $2 FOR UPDATE SKIP LOCKED
             """,
-            now, limit,
+            now, limit, sorted(AGENT_SHOPS),
         )]
         if ids:
             await conn.execute("UPDATE products SET next_check_at = $2 WHERE id = ANY($1)", ids, now + lease)

@@ -83,3 +83,23 @@ async def test_watch_limit(api_client, app_obj, monkeypatch):
     await api_client.patch(f"/api/watches/{first['id']}", json={"is_active": False})
     assert (await api_client.post("/api/watches", json={"product_id": ids[2], "target_price": 1})).status_code == 201
     assert (await api_client.patch(f"/api/watches/{first['id']}", json={"is_active": True})).status_code == 409
+
+
+async def _shopee(app_obj, i: int) -> int:
+    return await app_obj.state.pool.fetchval(
+        "INSERT INTO products (shop, external_id, canonical_url, status, current_price) "
+        "VALUES ('shopee', $1, $2, 'active', 100000) RETURNING id", f"1.{i}", f"https://shopee.vn/product/1/{i}")
+
+
+async def test_shopee_watch_limit_api(api_client, app_obj, monkeypatch):
+    from app.api.routes.watches import SHOPEE_LIMIT_MSG
+    await login(api_client, 1, monkeypatch)
+    ids = [await _shopee(app_obj, i) for i in range(6)]
+    wids = [(await api_client.post("/api/watches", json={"product_id": p, "target_price": 1000})).json()["id"]
+            for p in ids[:5]]
+    r = await api_client.post("/api/watches", json={"product_id": ids[5], "target_price": 1000})
+    assert r.status_code == 409 and r.json()["detail"] == SHOPEE_LIMIT_MSG.format(n=5)
+    assert (await api_client.patch(f"/api/watches/{wids[0]}", json={"is_active": False})).status_code == 200
+    assert (await api_client.post("/api/watches", json={"product_id": ids[5], "target_price": 1000})).status_code == 201
+    r = await api_client.patch(f"/api/watches/{wids[0]}", json={"is_active": True})
+    assert r.status_code == 409 and r.json()["detail"] == SHOPEE_LIMIT_MSG.format(n=5)

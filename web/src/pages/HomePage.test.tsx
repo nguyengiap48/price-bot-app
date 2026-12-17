@@ -64,4 +64,9 @@ describe('HomePage', () => {
     renderHome()
     expect(screen.getByRole('button', { name: 'Xem giá' })).toBeDisabled()
   })
+
+  it('liệt kê Shopee trong các sàn hỗ trợ', () => {
+    renderHome()
+    expect(screen.getByPlaceholderText(/Shopee/)).toBeInTheDocument()
+  })
 })

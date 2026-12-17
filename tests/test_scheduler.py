@@ -28,3 +28,30 @@ def test_scheduler_registry_has_shop_health():
     assert reg.get_sample_value("product_shop_checked", {"shop": "tiki"}) == 4
     assert reg.get_sample_value("product_shop_failed", {"shop": "tiki"}) == 2
     assert reg.get_sample_value("crawl_queue_lag") == 1
+
+
+def test_scheduler_registry_agent_gauges():
+    from app.metrics import scheduler_registry
+
+    reg = scheduler_registry(0, 0, {}, agent={"last_seen": 1700000000.0, "status": "captcha",
+                                              "pages_today": 12, "interval_seconds": 10800.0})
+    assert reg.get_sample_value("shopee_agent_last_seen_timestamp_seconds") == 1700000000.0
+    assert reg.get_sample_value("shopee_agent_status", {"status": "captcha"}) == 1
+    assert reg.get_sample_value("shopee_agent_status", {"status": "ok"}) == 0
+    assert reg.get_sample_value("shopee_agent_pages_today") == 12
+    assert reg.get_sample_value("shopee_watch_interval_seconds") == 10800.0
+    assert scheduler_registry(0, 0, {}).get_sample_value("shopee_agent_pages_today") is None
+
+
+async def test_agent_snapshot_reads_heartbeat(db_pool):
+    from datetime import datetime, timezone
+
+    from app.shopee.agent import agent_snapshot
+    from app.shopee.budget import vn_today
+
+    now = datetime(2026, 12, 17, 3, tzinfo=timezone.utc)
+    await db_pool.execute("UPDATE agent_heartbeats SET status = 'ok', last_seen_at = $1, pages_today = 7, pages_day = $2",
+                          now, vn_today(now))
+    async with db_pool.acquire() as conn:
+        snap = await agent_snapshot(conn, now)
+    assert snap == {"last_seen": now.timestamp(), "status": "ok", "pages_today": 7, "interval_seconds": 10800.0}

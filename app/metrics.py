@@ -45,7 +45,12 @@ def start_metrics_server(port: int = 8000) -> None:
     logger.info("Đã mở Prometheus metrics endpoint tại cổng %d", port)
 
 # --- Metrics cho Scheduler sản phẩm (CronJob, đẩy qua Pushgateway) ---
-def scheduler_registry(enqueued: int, lag: int | None, health: dict[str, tuple[int, int]]) -> CollectorRegistry:
+AGENT_STATUS_VALUES = ("ok", "needs_login", "captcha", "paused", "unknown")
+
+
+def scheduler_registry(
+    enqueued: int, lag: int | None, health: dict[str, tuple[int, int]], agent: dict | None = None,
+) -> CollectorRegistry:
     import time
 
     registry = CollectorRegistry()
@@ -63,12 +68,27 @@ def scheduler_registry(enqueued: int, lag: int | None, health: dict[str, tuple[i
     for shop, (n_checked, n_failed) in health.items():
         checked.labels(shop=shop).set(n_checked)
         failed.labels(shop=shop).set(n_failed)
+    if agent is not None:
+        # Máy đọc Shopee (cảnh báo ShopeeAgentOffline / ShopeeAgentBlocked dùng các gauge này)
+        if agent["last_seen"] is not None:
+            Gauge("shopee_agent_last_seen_timestamp_seconds", "Lần cuối máy đọc Shopee gửi heartbeat (Unix)",
+                  registry=registry).set(agent["last_seen"])
+        status = Gauge("shopee_agent_status", "Trạng thái máy đọc Shopee (1 = trạng thái hiện tại)", ["status"],
+                       registry=registry)
+        for value in AGENT_STATUS_VALUES:
+            status.labels(status=value).set(1 if agent["status"] == value else 0)
+        Gauge("shopee_agent_pages_today", "Số trang Shopee máy đọc đã mở hôm nay (giờ VN)",
+              registry=registry).set(agent["pages_today"])
+        Gauge("shopee_watch_interval_seconds", "Interval thực tế giữa hai lần đọc sản phẩm Shopee đang theo dõi",
+              registry=registry).set(agent["interval_seconds"])
     return registry
 
 
-async def push_scheduler_metrics(enqueued: int, lag: int | None, health: dict[str, tuple[int, int]]) -> None:
+async def push_scheduler_metrics(
+    enqueued: int, lag: int | None, health: dict[str, tuple[int, int]], agent: dict | None = None,
+) -> None:
     gateway = os.getenv("PUSHGATEWAY_URL", "pushgateway:9091")
-    registry = scheduler_registry(enqueued, lag, health)
+    registry = scheduler_registry(enqueued, lag, health, agent)
     try:
         await asyncio.to_thread(push_to_gateway, gateway, job="price_bot_scheduler", registry=registry)
     except Exception as exc:

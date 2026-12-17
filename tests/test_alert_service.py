@@ -79,3 +79,16 @@ async def test_broken_transition_notifies_once(db_pool, queue, pid):
     await db_pool.execute("UPDATE products SET last_viewed_at = $2 WHERE id = $1", pid, NOW - timedelta(days=30))
     await record_crawl_failure(db_pool, queue, pid, "parse_error", NOW + 7 * H)
     assert await db_pool.fetchval("SELECT next_check_at FROM products WHERE id = $1", pid) == NOW + 7 * H + timedelta(hours=24)
+
+
+async def test_shopee_success_uses_shopee_interval(db_pool, queue, pid):
+    shopee = await db_pool.fetchval(
+        "INSERT INTO products (shop, external_id, canonical_url, status, current_price, last_viewed_at) "
+        "VALUES ('shopee', '1.2', 'https://shopee.vn/product/1/2', 'active', 100, $1) RETURNING id", NOW)
+    await upsert_watch(db_pool, 1, shopee, 50, False)
+    await upsert_watch(db_pool, 1, pid, 50, False)
+    await record_crawl_success(db_pool, queue, shopee, snap(99), NOW, rng=lambda: 0.5)
+    await record_crawl_success(db_pool, queue, pid, snap(99), NOW, rng=lambda: 0.5)
+    nxt = {r["shop"]: r["next_check_at"] for r in await db_pool.fetch("SELECT shop, next_check_at FROM products")}
+    assert nxt["shopee"] - NOW == timedelta(hours=3)
+    assert nxt["tiki"] - NOW == timedelta(hours=2)

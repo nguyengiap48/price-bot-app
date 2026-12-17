@@ -20,7 +20,7 @@ from app.config import settings
 from app.products import repo as products_repo
 from app.products.repo import CLAIM_LEASE
 from app.queue.streams import enqueue_new_product
-from app.shops import UnsupportedUrl, resolve_and_parse
+from app.shops import SHORT_LINK_MSG, ShortLinkUnresolved, UnsupportedUrl, is_agent_shop, resolve_and_parse
 from app.watches import repo as watches_repo
 from app.watches.service import WatchLimitReached, create_watch
 
@@ -95,17 +95,19 @@ async def watch_reply(ctx: BotCtx, chat_id: int, username: str | None, text: str
         return RATE_LIMITED
     try:
         parsed = await resolve_and_parse(parts[1], ctx.http)
+    except ShortLinkUnresolved:
+        return html.escape(SHORT_LINK_MSG)
     except UnsupportedUrl:
         return html.escape(UNSUPPORTED_MSG)
     await ensure_chat_user(ctx.pool, chat_id, username)
     product, created = await products_repo.upsert_product(ctx.pool, parsed, now)
-    if created and await enqueue_new_product(ctx.queue, product["id"]):
+    if created and not is_agent_shop(parsed.shop) and await enqueue_new_product(ctx.queue, product["id"]):
         await products_repo.defer_product(ctx.pool, product["id"], now + CLAIM_LEASE)
     try:
         watch, product, _ = await create_watch(ctx.pool, chat_id, product["id"], target, target is None, now,
                                                settings.WATCH_LIMIT)
-    except WatchLimitReached:
-        return html.escape(limit_msg())
+    except WatchLimitReached as exc:
+        return html.escape(limit_msg(exc))
     lines = [f"✅ Đang theo dõi: <b>{html.escape(product['title'] or 'sản phẩm')}</b>"]
     lines.append(f"Báo khi giá ≤ {fmt_vnd(target)}" if target is not None else "Báo mỗi khi giá giảm từ 1%")
     if not product["title"]:

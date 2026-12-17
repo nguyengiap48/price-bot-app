@@ -20,7 +20,7 @@ async def test_admin_reset_ignored_when_admin_not_configured(db_pool, monkeypatc
 
 async def test_admin_reset_rejects_unknown_shop(db_pool, monkeypatch):
     monkeypatch.setattr(settings, "ADMIN_CHAT_ID", 1)
-    assert (await admin_reset_reply(db_pool, 1, "/admin_reset shopee", NOW)).startswith("Cú pháp")
+    assert (await admin_reset_reply(db_pool, 1, "/admin_reset lazada", NOW)).startswith("Cú pháp")
     assert (await admin_reset_reply(db_pool, 1, "/admin_reset", NOW)).startswith("Cú pháp")
 
 

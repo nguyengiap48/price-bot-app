@@ -18,9 +18,10 @@ def next_check_after_success(
     last_viewed_at: datetime | None,
     has_active_watch: bool = False,
     rng: Callable[[], float] = random.random,
+    watched_interval: timedelta = WATCHED_INTERVAL,
 ) -> datetime | None:
     if has_active_watch:
-        interval = WATCHED_INTERVAL
+        interval = watched_interval
     elif last_viewed_at is not None and now - last_viewed_at <= VIEW_WINDOW:
         interval = VIEWED_INTERVAL
     else:

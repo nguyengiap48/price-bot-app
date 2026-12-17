@@ -18,7 +18,15 @@ PRODUCT_NOT_FOUND_MSG = "Không tìm thấy sản phẩm"
 WATCH_NOT_FOUND_MSG = "Không tìm thấy theo dõi"
 
 
-def limit_msg() -> str:
+SHOPEE_LIMIT_MSG = "Mỗi người chỉ được theo dõi tối đa {n} sản phẩm Shopee cùng lúc."
+SHOPEE_OVERLOADED_MSG = "Shopee đang quá tải, tạm thời chưa nhận theo dõi mới. Bạn thử lại sau nhé."
+
+
+def limit_msg(exc: Exception | None = None) -> str:
+    if isinstance(exc, service.ShopeeWatchLimitReached):
+        return SHOPEE_LIMIT_MSG.format(n=settings.SHOPEE_WATCH_LIMIT)
+    if isinstance(exc, service.ShopeeOverloaded):
+        return SHOPEE_OVERLOADED_MSG
     return f"Bạn chỉ được theo dõi tối đa {settings.WATCH_LIMIT} sản phẩm cùng lúc."
 
 
@@ -50,8 +58,8 @@ async def create_watch(
         )
     except service.ProductNotFound:
         raise HTTPException(status_code=404, detail=PRODUCT_NOT_FOUND_MSG) from None
-    except service.WatchLimitReached:
-        raise HTTPException(status_code=409, detail=limit_msg()) from None
+    except service.WatchLimitReached as exc:
+        raise HTTPException(status_code=409, detail=limit_msg(exc)) from None
     if not created:
         response.status_code = 200
     return to_watch_out(watch, product)
@@ -79,6 +87,8 @@ async def update_watch(
             watch = await repo.update_watch(conn, watch_id, user["chat_id"], changes)
     except asyncpg.CheckViolationError:
         raise HTTPException(status_code=422, detail=NO_CONDITION_MSG) from None
+    except service.WatchLimitReached as exc:
+        raise HTTPException(status_code=409, detail=limit_msg(exc)) from None
     if watch is None:
         raise HTTPException(status_code=404, detail=WATCH_NOT_FOUND_MSG)
     if watch["is_active"]:

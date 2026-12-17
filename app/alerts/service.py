@@ -6,7 +6,7 @@ sau khi XADD thì có thể gửi trùng một tin (hiếm) — chấp nhận "�
 """
 import random
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import asyncpg
 import redis.asyncio as aioredis
@@ -15,7 +15,9 @@ from app.alerts.messages import price_alert_text, status_notice_text
 from app.alerts.rules import evaluate_watch
 from app.config import settings
 from app.products import repo
-from app.products.schedule import next_check_after_success
+from app.products.schedule import WATCHED_INTERVAL, next_check_after_success
+from app.shopee.budget import shopee_watch_interval
+from app.shops import is_agent_shop
 from app.queue.notify import Notification, enqueue_notification
 from app.shops.base import ProductSnapshot
 from app.watches import repo as watches_repo
@@ -42,7 +44,12 @@ async def record_crawl_success(
             return []
         prev_price = product["current_price"]
         watched = await watches_repo.has_active_watch(conn, product_id)
-        next_check = next_check_after_success(now, product["last_viewed_at"], watched, rng)
+        interval = WATCHED_INTERVAL
+        if is_agent_shop(product["shop"]):
+            interval = shopee_watch_interval(
+                await watches_repo.count_watched_products(conn, product["shop"]),
+                settings.SHOPEE_DAILY_PAGE_BUDGET, timedelta(seconds=settings.SHOPEE_WATCH_INTERVAL_SECONDS))
+        next_check = next_check_after_success(now, product["last_viewed_at"], watched, rng, interval)
         await repo.record_success_locked(conn, product_id, snap, now, next_check)
         for w in await watches_repo.active_watchers(conn, product_id):
             decision = evaluate_watch(
@@ -61,6 +68,7 @@ async def record_crawl_success(
                     decision.notify, product_id=product_id, title=snap.title or product["title"],
                     shop=product["shop"], url=product["canonical_url"], price=snap.price, prev_price=prev_price,
                     target_price=w["target_price"], base_url=settings.PUBLIC_BASE_URL,
+                    pre_voucher_price=snap.pre_voucher_price, voucher_info=snap.voucher_info,
                 )
                 notifications.append(Notification(w["chat_id"], text, decision.notify, w["id"]))
         for n in notifications:

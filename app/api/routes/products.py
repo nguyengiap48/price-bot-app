@@ -6,6 +6,7 @@ import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from app.api.deps import get_http, get_pool, get_queue
+from app.shopee import agent as shopee_agent
 from app.api.products import enqueue_new_product, since_for, to_product_out, within_add_limit
 from app.api.schemas import (
     AddProductRequest, ProductDetail, ProductDrop, ProductHistoryResponse, ProductOut, ProductRangeKey, ProductStats,
@@ -14,11 +15,11 @@ from app.config import settings
 from app.products import repo
 from app.products.labels import price_label
 from app.products.repo import CLAIM_LEASE
-from app.shops import UnsupportedUrl, resolve_and_parse
+from app.shops import SHORT_LINK_MSG, ShortLinkUnresolved, UnsupportedUrl, is_agent_shop, resolve_and_parse
 
 router = APIRouter(prefix="/api/products", tags=["products"])
 
-UNSUPPORTED_MSG = "Link chưa được hỗ trợ. Hiện hỗ trợ: Tiki, CellphoneS, FPT Shop, Thế Giới Di Động."
+UNSUPPORTED_MSG = "Link chưa được hỗ trợ. Hiện hỗ trợ: Tiki, CellphoneS, FPT Shop, Thế Giới Di Động, Shopee."
 RATE_LIMIT_MSG = "Bạn thêm sản phẩm quá nhanh, vui lòng thử lại sau ít phút."
 NOT_FOUND_MSG = "Không tìm thấy sản phẩm"
 
@@ -38,13 +39,15 @@ async def add_product(
         raise HTTPException(status_code=429, detail=RATE_LIMIT_MSG)
     try:
         parsed = await resolve_and_parse(body.url, http)
+    except ShortLinkUnresolved:
+        raise HTTPException(status_code=422, detail=SHORT_LINK_MSG) from None
     except UnsupportedUrl:
         raise HTTPException(status_code=422, detail=UNSUPPORTED_MSG) from None
     now = datetime.now(timezone.utc)
     row, created = await repo.upsert_product(pool, parsed, now)
     if not created:
         response.status_code = 200
-    elif await enqueue_new_product(queue, row["id"]):
+    elif not is_agent_shop(parsed.shop) and await enqueue_new_product(queue, row["id"]):
         # Job đã nằm trong hàng đợi: dời lịch như lease của scheduler để không bị đẩy trùng
         await repo.defer_product(pool, row["id"], now + CLAIM_LEASE)
     return to_product_out(row)
@@ -68,7 +71,11 @@ async def get_product(product_id: int, pool: asyncpg.Pool = Depends(get_pool)) -
     stats = await repo.product_stats(pool, product_id, now)
     first, prices = await repo.label_inputs(pool, product_id, now)
     label = price_label(row["current_price"], stats["min_90d"], first, prices, now)
-    return ProductDetail(**to_product_out(row), stats=ProductStats(**stats), price_label=label)
+    agent_stale = None
+    if is_agent_shop(row["shop"]):
+        async with pool.acquire() as conn:
+            agent_stale = await shopee_agent.stale(conn, now)
+    return ProductDetail(**to_product_out(row), stats=ProductStats(**stats), price_label=label, agent_stale=agent_stale)
 
 
 @router.get("/{product_id}/history", response_model=ProductHistoryResponse)

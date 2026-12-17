@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.products.labels import PriceLabel
 
@@ -54,6 +54,8 @@ class ProductOut(BaseModel):
     status: ProductStatus
     variant_label: str | None
     last_checked_at: datetime | None
+    pre_voucher_price: int | None = None
+    voucher_info: dict[str, Any] | None = None
 
 
 class ProductStats(BaseModel):
@@ -66,6 +68,7 @@ class ProductStats(BaseModel):
 class ProductDetail(ProductOut):
     stats: ProductStats
     price_label: PriceLabel
+    agent_stale: bool | None = None  # chỉ với sàn đọc qua máy đọc (Shopee); None với sàn khác
 
 
 class ProductDrop(BaseModel):
@@ -139,3 +142,60 @@ class WatchOut(BaseModel):
     last_notified_at: datetime | None
     created_at: datetime
     product: ProductOut
+
+
+# --- Máy đọc Shopee (/api/agent/*) ---
+AgentStatus = Literal["ok", "needs_login", "captcha", "paused"]
+AgentError = Literal["not_found", "parse_error", "needs_login", "captcha"]
+
+
+class AgentHeartbeat(BaseModel):
+    version: str = Field(max_length=40)
+    status: AgentStatus
+    detail: str | None = Field(default=None, max_length=500)
+
+
+class AgentConfig(BaseModel):
+    min_page_gap_seconds: int
+    pages_left_today: int
+
+
+class AgentJob(BaseModel):
+    id: str
+    kind: Literal["product"]
+    url: str
+    product_id: int
+    item_id: str
+
+
+class AgentClaim(BaseModel):
+    job: AgentJob | None
+
+
+class AgentProductData(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    price: int = Field(ge=1, le=10**11)
+    pre_voucher_price: int | None = Field(default=None, ge=1, le=10**11)
+    list_price: int | None = Field(default=None, ge=1, le=10**11)
+    in_stock: bool
+    image_url: str | None = Field(default=None, max_length=500, pattern=r"^https://")
+    voucher_info: dict[str, Any] | None = None
+
+
+class AgentResult(BaseModel):
+    job_id: str = Field(max_length=120)
+    ok: bool
+    data: AgentProductData | None = None
+    error: AgentError | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "AgentResult":
+        if self.ok and self.data is None:
+            raise ValueError("ok=true cần data")
+        if not self.ok and self.error is None:
+            raise ValueError("ok=false cần error")
+        return self
+
+
+class AgentResultOut(BaseModel):
+    status: Literal["applied", "ignored"]

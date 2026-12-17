@@ -31,8 +31,22 @@ async def test_add_same_product_twice_returns_same_id_and_enqueues_once(api_clie
 
 
 async def test_add_unsupported_url(api_client):
-    r = await api_client.post("/api/products", json={"url": "https://shopee.vn/x-i.1.2"})
+    r = await api_client.post("/api/products", json={"url": "https://www.lazada.vn/products/x-i1.html"})
     assert r.status_code == 422 and r.json()["detail"].startswith("Link chưa được hỗ trợ")
+    assert "Shopee" in r.json()["detail"]
+
+
+async def test_add_shopee_short_link_unresolved(api_client, app_obj):
+    from app.shops import SHORT_LINK_MSG
+    old = app_obj.state.http
+    app_obj.state.http = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda req: httpx.Response(403)), follow_redirects=True)
+    try:
+        r = await api_client.post("/api/products", json={"url": "https://s.shopee.vn/AbC123"})
+    finally:
+        await app_obj.state.http.aclose()
+        app_obj.state.http = old
+    assert r.status_code == 422 and r.json()["detail"] == SHORT_LINK_MSG
 
 
 async def test_add_empty_url_rejected(api_client):
@@ -75,6 +89,7 @@ async def test_get_product_detail_stats_and_marks_viewed(api_client, app_obj):
     r = await api_client.get(f"/api/products/{pid}")
     assert r.status_code == 200
     assert r.json()["stats"] == {"min_30d": 90, "max_30d": 95, "min_90d": 90, "max_90d": 100}
+    assert r.json()["pre_voucher_price"] is None and r.json()["voucher_info"] is None
     row = await app_obj.state.pool.fetchrow("SELECT last_viewed_at, next_check_at FROM products WHERE id = $1", pid)
     assert row["last_viewed_at"] >= before and row["next_check_at"] is not None
 
@@ -137,3 +152,21 @@ async def test_top_drops_route_not_shadowed(api_client, app_obj):
 async def test_top_drops_limit_validation(api_client):
     assert (await api_client.get("/api/products/top-drops?limit=0")).status_code == 422
     assert (await api_client.get("/api/products/top-drops?limit=21")).status_code == 422
+
+
+async def test_add_shopee_product_not_enqueued(api_client, app_obj):
+    r = await api_client.post("/api/products", json={"url": "https://shopee.vn/Tai-nghe-i.1541796848.52157713787"})
+    assert r.status_code == 201 and r.json()["shop"] == "shopee"
+    assert await app_obj.state.queue.xlen(STREAM_CRAWL) == 0
+    nxt = await app_obj.state.pool.fetchval("SELECT next_check_at FROM products WHERE id = $1", r.json()["id"])
+    assert nxt <= datetime.now(timezone.utc)
+
+
+async def test_product_out_includes_voucher_fields(api_client, app_obj):
+    pid = (await api_client.post("/api/products", json={"url": "https://shopee.vn/product/1/2"})).json()["id"]
+    await app_obj.state.pool.execute(
+        "UPDATE products SET current_price = 139000, pre_voucher_price = 144000, "
+        "voucher_info = '{\"shop_voucher\": {\"code\": \"NV9S3432\", \"discount\": 5000}}'::jsonb WHERE id = $1", pid)
+    body = (await api_client.get(f"/api/products/{pid}")).json()
+    assert body["pre_voucher_price"] == 144000
+    assert body["voucher_info"]["shop_voucher"]["code"] == "NV9S3432"

@@ -42,6 +42,12 @@ class Settings:
     AUTH_LIMIT: int = int(os.getenv("AUTH_LIMIT", "20"))
     AUTH_WINDOW_SECONDS: int = int(os.getenv("AUTH_WINDOW_SECONDS", "300"))
     WATCH_LIMIT: int = int(os.getenv("WATCH_LIMIT", "30"))
+    # Máy đọc Shopee (extension Chrome); AGENT_TOKEN trống = tắt toàn bộ /api/agent/*
+    AGENT_TOKEN: str = os.getenv("AGENT_TOKEN", "").strip()
+    SHOPEE_DAILY_PAGE_BUDGET: int = int(os.getenv("SHOPEE_DAILY_PAGE_BUDGET", "400"))
+    SHOPEE_MIN_PAGE_GAP_SECONDS: int = int(os.getenv("SHOPEE_MIN_PAGE_GAP_SECONDS", "20"))
+    SHOPEE_WATCH_INTERVAL_SECONDS: int = int(os.getenv("SHOPEE_WATCH_INTERVAL_SECONDS", "10800"))
+    SHOPEE_WATCH_LIMIT: int = int(os.getenv("SHOPEE_WATCH_LIMIT", "5"))
     # Địa chỉ website dùng trong tin Telegram (link "Lịch sử giá"); rỗng thì bỏ link
     PUBLIC_BASE_URL: str = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
     # Giới hạn gửi Telegram của notifier

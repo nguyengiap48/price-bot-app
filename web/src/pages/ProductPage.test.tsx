@@ -86,6 +86,33 @@ describe('ProductPage', () => {
     renderPage()
     expect(await screen.findByText('Không tìm thấy sản phẩm')).toBeInTheDocument()
   })
+  it('Shopee: ghi rõ giá sau voucher, giá shop và mã đã áp', async () => {
+    mockFetch({
+      ...BASE, shop: 'shopee', url: 'https://shopee.vn/product/1/2', current_price: 139000, list_price: 200000,
+      pre_voucher_price: 144000, last_checked_at: '2026-12-10T00:00:00Z', agent_stale: false,
+      voucher_info: { shop_voucher: { code: 'NV9S3432', discount: 5000 }, platform_voucher: null },
+    })
+    renderPage()
+    expect(await screen.findByText('Giá sau voucher (voucher công khai)')).toBeInTheDocument()
+    expect(screen.getByText(/Giá shop: 144\.000 đ/)).toBeInTheDocument()
+    expect(screen.getByText(/NV9S3432/)).toBeInTheDocument()
+    expect(screen.queryByText(/Máy đọc Shopee đang tạm gián đoạn/)).not.toBeInTheDocument()
+  })
+
+  it('Shopee: cảnh báo khi server báo máy đọc gián đoạn', async () => {
+    mockFetch({ ...BASE, shop: 'shopee', pre_voucher_price: 144000, voucher_info: null, agent_stale: true,
+      last_checked_at: new Date().toISOString() })
+    renderPage()
+    expect(await screen.findByText('Máy đọc Shopee đang tạm gián đoạn — giá có thể chưa mới')).toBeInTheDocument()
+  })
+
+  it('sàn khác không có ghi chú voucher', async () => {
+    mockFetch(BASE)
+    renderPage()
+    await screen.findByText('iPhone 17 Pro')
+    expect(screen.queryByText(/voucher/)).not.toBeInTheDocument()
+  })
+
   it('hiện nhãn giá', async () => {
     mockFetch(BASE)
     renderPage()

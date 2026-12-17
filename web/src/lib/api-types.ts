@@ -4,6 +4,57 @@
  */
 
 export interface paths {
+    "/api/agent/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Heartbeat */
+        post: operations["heartbeat_api_agent_heartbeat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/jobs/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim */
+        post: operations["claim_api_agent_jobs_claim_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/jobs/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Result */
+        post: operations["result_api_agent_jobs_result_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/config": {
         parameters: {
             query?: never;
@@ -239,6 +290,81 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** AgentClaim */
+        AgentClaim: {
+            job: components["schemas"]["AgentJob"] | null;
+        };
+        /** AgentConfig */
+        AgentConfig: {
+            /** Min Page Gap Seconds */
+            min_page_gap_seconds: number;
+            /** Pages Left Today */
+            pages_left_today: number;
+        };
+        /** AgentHeartbeat */
+        AgentHeartbeat: {
+            /** Detail */
+            detail?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "needs_login" | "captcha" | "paused";
+            /** Version */
+            version: string;
+        };
+        /** AgentJob */
+        AgentJob: {
+            /** Id */
+            id: string;
+            /** Item Id */
+            item_id: string;
+            /**
+             * Kind
+             * @constant
+             * @enum {string}
+             */
+            kind: "product";
+            /** Product Id */
+            product_id: number;
+            /** Url */
+            url: string;
+        };
+        /** AgentProductData */
+        AgentProductData: {
+            /** Image Url */
+            image_url?: string | null;
+            /** In Stock */
+            in_stock: boolean;
+            /** List Price */
+            list_price?: number | null;
+            /** Pre Voucher Price */
+            pre_voucher_price?: number | null;
+            /** Price */
+            price: number;
+            /** Title */
+            title: string;
+            /** Voucher Info */
+            voucher_info?: Record<string, never> | null;
+        };
+        /** AgentResult */
+        AgentResult: {
+            data?: components["schemas"]["AgentProductData"] | null;
+            /** Error */
+            error?: ("not_found" | "parse_error" | "needs_login" | "captcha") | null;
+            /** Job Id */
+            job_id: string;
+            /** Ok */
+            ok: boolean;
+        };
+        /** AgentResultOut */
+        AgentResultOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "applied" | "ignored";
+        };
         /** AuthConfig */
         AuthConfig: {
             /** Bot Username */
@@ -307,6 +433,8 @@ export interface components {
         };
         /** ProductDetail */
         ProductDetail: {
+            /** Agent Stale */
+            agent_stale?: boolean | null;
             /** Current Price */
             current_price: number | null;
             /** Id */
@@ -319,6 +447,8 @@ export interface components {
             last_checked_at: string | null;
             /** List Price */
             list_price: number | null;
+            /** Pre Voucher Price */
+            pre_voucher_price?: number | null;
             /**
              * Price Label
              * @enum {string}
@@ -338,6 +468,8 @@ export interface components {
             url: string;
             /** Variant Label */
             variant_label: string | null;
+            /** Voucher Info */
+            voucher_info?: Record<string, never> | null;
         };
         /** ProductDrop */
         ProductDrop: {
@@ -373,6 +505,8 @@ export interface components {
             last_checked_at: string | null;
             /** List Price */
             list_price: number | null;
+            /** Pre Voucher Price */
+            pre_voucher_price?: number | null;
             /** Shop */
             shop: string;
             /**
@@ -386,6 +520,8 @@ export interface components {
             url: string;
             /** Variant Label */
             variant_label: string | null;
+            /** Voucher Info */
+            voucher_info?: Record<string, never> | null;
         };
         /** ProductPricePoint */
         ProductPricePoint: {
@@ -508,6 +644,99 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    heartbeat_api_agent_heartbeat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentHeartbeat"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConfig"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    claim_api_agent_jobs_claim_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentClaim"];
+                };
+            };
+        };
+    };
+    result_api_agent_jobs_result_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentResult"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentResultOut"];
+                };
+            };
+            /** @description Payload quá lớn */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     auth_config_api_auth_config_get: {
         parameters: {
             query?: never;

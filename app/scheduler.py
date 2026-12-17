@@ -15,6 +15,7 @@ from app.metrics import push_scheduler_metrics
 from app.products.repo import claim_due_products, shop_health
 from app.queue import create_queue_client
 from app.queue.streams import enqueue_crawl, ensure_group, queue_lag
+from app.shopee.agent import agent_snapshot
 
 logger = logging.getLogger("pricebot.scheduler")
 
@@ -41,7 +42,13 @@ async def main() -> None:
         lag = await queue_lag(queue)
         health = await shop_health(pool, now)
         logger.info("Đã đẩy %d sản phẩm vào hàng đợi (lag hiện tại: %s).", enqueued, lag)
-        await push_scheduler_metrics(enqueued, lag, health)
+        agent = None
+        try:
+            async with pool.acquire() as conn:
+                agent = await agent_snapshot(conn, now)
+        except Exception as exc:  # số liệu phụ: không làm hỏng lần chạy scheduler
+            logger.warning("Không đọc được trạng thái máy đọc Shopee: %s", exc)
+        await push_scheduler_metrics(enqueued, lag, health, agent)
         try:
             purged = await purge_expired_sessions(pool, now)
             if purged:

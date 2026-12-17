@@ -54,7 +54,7 @@ async def test_watch_usage_without_args(ctx):
 
 
 async def test_watch_unsupported_link(ctx, db_pool):
-    reply = await watch_reply(ctx, 1, None, "/watch https://shopee.vn/x-i.1.2", NOW)
+    reply = await watch_reply(ctx, 1, None, "/watch https://www.lazada.vn/products/x-i1.html", NOW)
     assert reply.startswith("Link chưa được hỗ trợ")
     assert await db_pool.fetchval("SELECT count(*) FROM watches") == 0
 
@@ -111,3 +111,17 @@ async def test_mywatches_fits_telegram_limit(ctx, db_pool):
     reply = await mywatches_reply(ctx, 1)
     assert len(reply) < 4096
     assert "và 15 theo dõi khác" in reply
+
+
+async def test_watch_shopee_not_enqueued(ctx, db_pool, queue):
+    reply = await watch_reply(ctx, 1, "an", "/watch https://shopee.vn/product/1/2 500k", NOW)
+    assert "Đang theo dõi" in reply
+    assert await queue.xlen(STREAM_CRAWL) == 0
+
+
+async def test_watch_shopee_overloaded(ctx, db_pool, monkeypatch):
+    from app.api.routes.watches import SHOPEE_OVERLOADED_MSG
+    from app.config import settings
+    monkeypatch.setattr(settings, "SHOPEE_DAILY_PAGE_BUDGET", 1)
+    reply = await watch_reply(ctx, 1, "an", "/watch https://shopee.vn/product/1/2 500k", NOW)
+    assert reply == SHOPEE_OVERLOADED_MSG
