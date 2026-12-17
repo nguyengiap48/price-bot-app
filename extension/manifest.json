@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Price Bot — Máy đọc Shopee",
+  "version": "0.1.0",
+  "description": "Mở trang Shopee theo lịch của Price Bot và gửi giá sau voucher về server. Chỉ đọc, không thao tác mua hàng.",
+  "permissions": ["alarms", "storage", "tabs"],
+  "host_permissions": ["https://shopee.vn/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [
+    { "matches": ["https://shopee.vn/*"], "js": ["observer.main.js"], "run_at": "document_start", "world": "MAIN" },
+    { "matches": ["https://shopee.vn/*"], "js": ["relay.js"], "run_at": "document_start" }
+  ],
+  "action": { "default_popup": "popup.html", "default_title": "Máy đọc Shopee" },
+  "options_page": "options.html"
+}
