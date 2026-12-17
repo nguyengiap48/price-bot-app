@@ -477,6 +477,17 @@
       },
       "ProductDetail": {
         "properties": {
+          "agent_stale": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Stale"
+          },
           "current_price": {
             "anyOf": [
               {

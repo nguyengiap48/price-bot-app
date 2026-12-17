@@ -20,3 +20,13 @@ def is_overloaded(interval: timedelta) -> bool:
 
 def vn_today(now: datetime) -> date:
     return now.astimezone(VN_TZ).date()
+
+
+def watched_reserve(watched_products: int, interval: timedelta, now: datetime) -> int:
+    """Số trang còn phải giữ cho sản phẩm đang theo dõi từ giờ tới hết ngày (giờ VN)."""
+    if watched_products <= 0:
+        return 0
+    local = now.astimezone(VN_TZ)
+    midnight = datetime.combine(local.date() + timedelta(days=1), datetime.min.time(), tzinfo=VN_TZ)
+    rounds = -(-(midnight - local) // interval)  # làm tròn lên
+    return watched_products * rounds

@@ -6,6 +6,7 @@ import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from app.api.deps import get_http, get_pool, get_queue
+from app.shopee import agent as shopee_agent
 from app.api.products import enqueue_new_product, since_for, to_product_out, within_add_limit
 from app.api.schemas import (
     AddProductRequest, ProductDetail, ProductDrop, ProductHistoryResponse, ProductOut, ProductRangeKey, ProductStats,
@@ -70,7 +71,11 @@ async def get_product(product_id: int, pool: asyncpg.Pool = Depends(get_pool)) -
     stats = await repo.product_stats(pool, product_id, now)
     first, prices = await repo.label_inputs(pool, product_id, now)
     label = price_label(row["current_price"], stats["min_90d"], first, prices, now)
-    return ProductDetail(**to_product_out(row), stats=ProductStats(**stats), price_label=label)
+    agent_stale = None
+    if is_agent_shop(row["shop"]):
+        async with pool.acquire() as conn:
+            agent_stale = await shopee_agent.stale(conn, now)
+    return ProductDetail(**to_product_out(row), stats=ProductStats(**stats), price_label=label, agent_stale=agent_stale)
 
 
 @router.get("/{product_id}/history", response_model=ProductHistoryResponse)

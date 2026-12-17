@@ -68,6 +68,7 @@ class ProductStats(BaseModel):
 class ProductDetail(ProductOut):
     stats: ProductStats
     price_label: PriceLabel
+    agent_stale: bool | None = None  # chỉ với sàn đọc qua máy đọc (Shopee); None với sàn khác
 
 
 class ProductDrop(BaseModel):

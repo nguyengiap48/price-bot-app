@@ -17,10 +17,12 @@ from app.config import settings
 from app.products import repo as products_repo
 from app.products.repo import CLAIM_LEASE
 from app.queue.notify import Notification, enqueue_notification
-from app.shopee.budget import shopee_watch_interval, vn_today
+from app.shopee.budget import shopee_watch_interval, vn_today, watched_reserve
 from app.shops import AGENT_SHOPS
 from app.shops.base import ProductSnapshot, normalize_list_price
 from app.watches import repo as watches_repo
+
+STALE_AFTER = timedelta(minutes=30)  # trùng ngưỡng cảnh báo ShopeeAgentOffline
 
 logger = logging.getLogger("pricebot.agent")
 
@@ -112,15 +114,18 @@ async def claim_job(pool: asyncpg.Pool, now: datetime) -> ProductJob | None:
             return None
         product = await conn.fetchrow(
             """
-            SELECT p.id, p.canonical_url, p.external_id FROM products p
+            SELECT p.id, p.canonical_url, p.external_id,
+                   EXISTS (SELECT 1 FROM watches w WHERE w.product_id = p.id AND w.is_active) AS watched
+            FROM products p
             WHERE p.shop = ANY($1::text[]) AND p.next_check_at <= $2
-            ORDER BY EXISTS (SELECT 1 FROM watches w WHERE w.product_id = p.id AND w.is_active) DESC,
-                     p.next_check_at
+            ORDER BY watched DESC, p.next_check_at
             LIMIT 1 FOR UPDATE OF p SKIP LOCKED
             """,
             sorted(AGENT_SHOPS), now,
         )
         if product is None:
+            return None
+        if not product["watched"] and not await _unwatched_allowed(conn, hb, now):
             return None
         await conn.execute("UPDATE products SET next_check_at = $2 WHERE id = $1", product["id"], now + CLAIM_LEASE)
         await conn.execute("UPDATE agent_heartbeats SET last_claim_at = $1 WHERE id = 1", now)
@@ -129,6 +134,22 @@ async def claim_job(pool: asyncpg.Pool, now: datetime) -> ProductJob | None:
         product_id=product["id"], url=product["canonical_url"],
         item_id=product["external_id"].split(".", 1)[-1],
     )
+
+
+async def _unwatched_allowed(conn: asyncpg.Connection, hb: asyncpg.Record, now: datetime) -> bool:
+    """Sản phẩm chỉ xem chỉ được đọc bằng phần ngân sách dư sau khi giữ đủ cho sản phẩm đang theo dõi."""
+    budget = settings.SHOPEE_DAILY_PAGE_BUDGET
+    watched = await watches_repo.count_watched_products(conn, "shopee")
+    interval = shopee_watch_interval(watched, budget, timedelta(seconds=settings.SHOPEE_WATCH_INTERVAL_SECONDS))
+    return _pages_today(hb, now) + watched_reserve(watched, interval, now) < budget
+
+
+async def stale(conn: asyncpg.Connection, now: datetime) -> bool:
+    """Máy đọc mất kết nối (> 30 phút không heartbeat) hoặc đang bị chặn/tạm dừng."""
+    row = await conn.fetchrow("SELECT last_seen_at, status FROM agent_heartbeats WHERE id = 1")
+    if row is None or row["last_seen_at"] is None:
+        return True
+    return row["status"] != "ok" or now - row["last_seen_at"] > STALE_AFTER
 
 
 async def _count_page(pool: asyncpg.Pool, now: datetime) -> None:

@@ -44,3 +44,7 @@ phụ; extension mở trang sản phẩm theo lịch server giao, **chỉ đọc
    Trên Grafana (dashboard "Product tracker", hàng *Shopee agent*): *Heartbeat cuối* < 2 phút.
 6. **Khi bot báo captcha / mất đăng nhập**: mở Chrome trên máy đọc, giải captcha hoặc đăng nhập lại Shopee, rồi bấm
    icon extension → **Tiếp tục**.
+7. **Extension tự tạm dừng** khi 3 trang liên tiếp không đọc được dữ liệu (thường do Shopee đổi trang hoặc
+   extension lỗi): popup ghi lý do, trang sản phẩm Shopee hiện "Máy đọc Shopee đang tạm gián đoạn". Mở thử một trang
+   sản phẩm Shopee trong Chrome đó; nếu trang hiển thị bình thường, bấm **Tiếp tục**; nếu vẫn tự dừng, báo lỗi để sửa
+   extension.

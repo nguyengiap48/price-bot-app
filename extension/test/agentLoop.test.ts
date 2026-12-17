@@ -6,7 +6,7 @@ const JOB: AgentJob = { id: 'product.1.1.sig', kind: 'product', url: 'https://sh
 
 function memoryState(init: Partial<AgentState> = {}): StateStore & { value: AgentState } {
   const store = {
-    value: { status: 'ok', lastError: null, lastClaimAt: null, pagesLeft: null, ...init } as AgentState,
+    value: { status: 'ok', lastError: null, lastClaimAt: null, pagesLeft: null, captureFailures: 0, ...init } as AgentState,
     async get() { return { ...store.value } },
     async set(patch: Partial<AgentState>) { store.value = { ...store.value, ...patch } },
   }
@@ -107,5 +107,29 @@ describe('runOnce', () => {
     expect(await runOnce(deps(st))).toBe('error')
     expect(api.claim).not.toHaveBeenCalled()
     expect(st.value.lastError).toContain('401')
+  })
+
+  it('pauses itself after 3 captures in a row without get_pc (wiring broken) so products are not marked broken', async () => {
+    tabs.openAndCapture.mockResolvedValue({ finalUrl: JOB.url, body: null })
+    const st = memoryState()
+    let now = 1_000_000
+    const d = () => ({ ...deps(st), now: () => (now += 60_000) })
+    expect(await runOnce(d())).toBe('done')
+    expect(await runOnce(d())).toBe('done')
+    expect(await runOnce(d())).toBe('paused')
+    expect(st.value.status).toBe('paused')
+    expect(st.value.lastError).toContain('3 trang liên tiếp')
+    expect(api.result).toHaveBeenCalledTimes(3)
+    expect(await runOnce(d())).toBe('paused')
+    expect(api.claim).toHaveBeenCalledTimes(3)
+  })
+
+  it('a successful capture resets the failure streak; resume() clears it too', async () => {
+    const st = memoryState({ captureFailures: 2 })
+    expect(await runOnce(deps(st))).toBe('done')
+    expect(st.value.captureFailures).toBe(0)
+    await st.set({ status: 'paused', captureFailures: 3 })
+    await resume(st)
+    expect(st.value.captureFailures).toBe(0)
   })
 })

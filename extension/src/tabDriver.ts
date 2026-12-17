@@ -1,9 +1,10 @@
 import type { TabDriver } from './agentLoop'
 import { detectBlock } from './shopee/detectBlock'
 
-/** Một tab cố định trong cửa sổ riêng; mỗi việc điều hướng tab đó và chờ get_pc của đúng sản phẩm. */
+/** Một tab cố định trong cửa sổ riêng; mỗi việc điều hướng tab đó và chờ get_pc của đúng sản phẩm.
+ * Id tab lưu ở storage.session: Chrome đánh lại id sau mỗi lần khởi động, lưu lâu dài sẽ chiếm nhầm tab khác. */
 async function agentTab(): Promise<number> {
-  const { agentTabId } = await chrome.storage.local.get('agentTabId')
+  const { agentTabId } = await chrome.storage.session.get('agentTabId')
   if (typeof agentTabId === 'number') {
     try {
       await chrome.tabs.get(agentTabId)
@@ -15,7 +16,7 @@ async function agentTab(): Promise<number> {
   const win = await chrome.windows.create({ url: 'about:blank', focused: false })
   const id = win?.tabs?.[0]?.id
   if (id == null) throw new Error('Không tạo được tab máy đọc')
-  await chrome.storage.local.set({ agentTabId: id })
+  await chrome.storage.session.set({ agentTabId: id })
   return id
 }
 

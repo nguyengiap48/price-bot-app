@@ -433,6 +433,8 @@ export interface components {
         };
         /** ProductDetail */
         ProductDetail: {
+            /** Agent Stale */
+            agent_stale?: boolean | null;
             /** Current Price */
             current_price: number | null;
             /** Id */

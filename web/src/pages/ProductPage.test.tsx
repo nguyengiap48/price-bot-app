@@ -89,7 +89,7 @@ describe('ProductPage', () => {
   it('Shopee: ghi rõ giá sau voucher, giá shop và mã đã áp', async () => {
     mockFetch({
       ...BASE, shop: 'shopee', url: 'https://shopee.vn/product/1/2', current_price: 139000, list_price: 200000,
-      pre_voucher_price: 144000, last_checked_at: new Date().toISOString(),
+      pre_voucher_price: 144000, last_checked_at: '2026-12-10T00:00:00Z', agent_stale: false,
       voucher_info: { shop_voucher: { code: 'NV9S3432', discount: 5000 }, platform_voucher: null },
     })
     renderPage()
@@ -99,9 +99,9 @@ describe('ProductPage', () => {
     expect(screen.queryByText(/Máy đọc Shopee đang tạm gián đoạn/)).not.toBeInTheDocument()
   })
 
-  it('Shopee: cảnh báo khi giá cũ hơn 6 giờ', async () => {
-    const old = new Date(Date.now() - 7 * 3600 * 1000).toISOString()
-    mockFetch({ ...BASE, shop: 'shopee', pre_voucher_price: 144000, voucher_info: null, last_checked_at: old })
+  it('Shopee: cảnh báo khi server báo máy đọc gián đoạn', async () => {
+    mockFetch({ ...BASE, shop: 'shopee', pre_voucher_price: 144000, voucher_info: null, agent_stale: true,
+      last_checked_at: new Date().toISOString() })
     renderPage()
     expect(await screen.findByText('Máy đọc Shopee đang tạm gián đoạn — giá có thể chưa mới')).toBeInTheDocument()
   })

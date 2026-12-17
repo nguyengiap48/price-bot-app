@@ -1,17 +1,14 @@
-import { useState } from 'react'
 import { formatVnd } from '../lib/format'
 
 type Voucher = { code?: string | null; discount?: number | null } | null | undefined
 type VoucherInfo = { shop_voucher?: Voucher; platform_voucher?: Voucher } | null | undefined
 
-// Máy đọc kiểm tra sản phẩm đang theo dõi mỗi ~3 giờ; cũ hơn gấp đôi coi như gián đoạn
-const STALE_MS = 6 * 3600 * 1000
-
 type Props = {
   shop: string
   preVoucherPrice: number | null | undefined
   voucherInfo: unknown
-  lastCheckedAt: string | null | undefined
+  // Server tính từ heartbeat của máy đọc (mất kết nối > 30 phút hoặc đang bị chặn)
+  agentStale: boolean | null | undefined
 }
 
 function voucherText(info: VoucherInfo): string | null {
@@ -27,18 +24,15 @@ function voucherText(info: VoucherInfo): string | null {
   return parts.length ? `Đã áp ${parts.join(' + ')}` : null
 }
 
-export default function ShopeePriceNote({ shop, preVoucherPrice, voucherInfo, lastCheckedAt }: Props) {
-  // Thời điểm mở trang: đủ chính xác cho cảnh báo "giá cũ" (ngưỡng tính bằng giờ)
-  const [openedAt] = useState(() => Date.now())
+export default function ShopeePriceNote({ shop, preVoucherPrice, voucherInfo, agentStale }: Props) {
   if (shop !== 'shopee') return null
   const applied = voucherText(voucherInfo as VoucherInfo)
-  const stale = lastCheckedAt != null && openedAt - new Date(lastCheckedAt).getTime() > STALE_MS
   return (
     <div className="space-y-1 text-sm text-slate-600">
       <div className="font-medium text-slate-700">Giá sau voucher (voucher công khai)</div>
       {preVoucherPrice != null && <div>Giá shop: {formatVnd(preVoucherPrice)}</div>}
       {applied && <div>{applied}</div>}
-      {stale && (
+      {agentStale === true && (
         <div role="status" className="text-amber-700">
           Máy đọc Shopee đang tạm gián đoạn — giá có thể chưa mới
         </div>

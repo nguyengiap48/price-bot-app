@@ -3,7 +3,14 @@ import { detectBlock } from './shopee/detectBlock'
 import { type AgentProductData, mapPdp } from './shopee/mapPdp'
 
 export type AgentStatus = 'ok' | 'paused' | 'captcha' | 'needs_login'
-export type AgentState = { status: AgentStatus; lastError: string | null; lastClaimAt: number | null; pagesLeft: number | null }
+export type AgentState = {
+  status: AgentStatus
+  lastError: string | null
+  lastClaimAt: number | null
+  pagesLeft: number | null
+  /** Số trang liên tiếp không bắt được get_pc (không phải do bị chặn). */
+  captureFailures: number
+}
 export type AgentConfig = { min_page_gap_seconds: number; pages_left_today: number }
 export type AgentJob = { id: string; kind: 'product'; url: string; product_id: number; item_id: string }
 export type AgentError = 'not_found' | 'parse_error' | 'needs_login' | 'captcha'
@@ -27,12 +34,14 @@ export type LoopDeps = { api: AgentApi; tabs: TabDriver; state: StateStore; now(
 export type LoopOutcome = 'paused' | 'idle' | 'done' | 'blocked' | 'error'
 
 export const CAPTURE_TIMEOUT_MS = 30_000
+/** Quá ngần này trang liên tiếp không đọc được: nhiều khả năng extension hỏng, tự dừng thay vì làm hỏng sản phẩm. */
+export const MAX_CAPTURE_FAILURES = 3
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Admin đã tự giải captcha / đăng nhập lại trên Chrome này. */
 export async function resume(state: StateStore): Promise<void> {
-  await state.set({ status: 'ok', lastError: null })
+  await state.set({ status: 'ok', lastError: null, captureFailures: 0 })
 }
 
 async function submit(deps: LoopDeps, body: AgentResultBody): Promise<boolean> {
@@ -88,8 +97,17 @@ export async function runOnce(deps: LoopDeps): Promise<LoopOutcome> {
     } else body = { job_id: job.id, ok: false, error: 'parse_error' }
   }
   if (block) await deps.state.set({ status: block, lastError: block === 'captcha' ? 'Shopee đòi captcha' : 'Mất đăng nhập Shopee' })
+  const captureFailed = !block && capture.body == null
+  const failures = captureFailed ? st.captureFailures + 1 : 0
+  const pause = failures >= MAX_CAPTURE_FAILURES
+  await deps.state.set(
+    pause
+      ? { captureFailures: failures, status: 'paused', lastError: `${failures} trang liên tiếp không đọc được dữ liệu — kiểm tra extension rồi bấm Tiếp tục` }
+      : { captureFailures: failures },
+  )
   if (!(await submit(deps, body))) return 'error'
   if (block) return 'blocked'
-  await deps.state.set({ lastError: null })
+  if (pause) return 'paused'
+  if (!captureFailed) await deps.state.set({ lastError: null })
   return 'done'
 }

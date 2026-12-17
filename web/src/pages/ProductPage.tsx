@@ -94,7 +94,7 @@ export default function ProductPage() {
             shop={p.shop}
             preVoucherPrice={p.pre_voucher_price}
             voucherInfo={p.voucher_info}
-            lastCheckedAt={p.last_checked_at}
+            agentStale={p.agent_stale}
           />
           {p.in_stock != null && (
             <div className={`text-sm ${p.in_stock ? 'text-emerald-700' : 'text-slate-500'}`}>

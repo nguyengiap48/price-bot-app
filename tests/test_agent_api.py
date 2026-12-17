@@ -183,3 +183,52 @@ async def test_result_payload_limits(api_client, app_obj):
     assert (await api_client.post("/api/agent/jobs/result", json=forged, headers=AUTH)).status_code == 422
     no_data = {"job_id": job["id"], "ok": True}
     assert (await api_client.post("/api/agent/jobs/result", json=no_data, headers=AUTH)).status_code == 422
+
+
+async def test_agent_results_visible_on_api_metrics(api_client, app_obj):
+    # Final review I-1: counter của API phải nằm trong registry mà /metrics phục vụ
+    pool = app_obj.state.pool
+    await _shopee(pool, "1.700")
+    await _ok(api_client)
+    job = await _claim(api_client)
+    r = await api_client.post("/api/agent/jobs/result", json={"job_id": job["id"], "ok": True, "data": DATA}, headers=AUTH)
+    assert r.status_code == 200
+    text = (await api_client.get("/metrics")).text
+    assert 'product_crawl_total{result="ok",shop="shopee"} 1.0' in text
+
+
+async def test_unwatched_claims_keep_budget_reserved_for_watched(api_client, app_obj, monkeypatch):
+    # Final review I-3: sản phẩm chỉ xem (không ai theo dõi) không được ăn phần trang dành cho sản phẩm theo dõi
+    monkeypatch.setattr(settings, "SHOPEE_DAILY_PAGE_BUDGET", 10)
+    pool = app_obj.state.pool
+    watched = await _shopee(pool, "1.800", due_minutes_ago=-60)  # chưa tới hạn
+    await _watch(pool, 801, watched)
+    unwatched = await _shopee(pool, "1.801")
+    await _ok(api_client)
+    await pool.execute("UPDATE agent_heartbeats SET pages_day = $1, pages_today = 9", vn_today(_now()))
+    assert await _claim(api_client) is None  # 9 + phần dành cho sản phẩm theo dõi (≥ 1) chạm ngân sách
+    await pool.execute("UPDATE products SET next_check_at = $1 WHERE id = $2", _now() - timedelta(minutes=1), watched)
+    job = await _claim(api_client)
+    assert job is not None and job["product_id"] == watched  # sản phẩm theo dõi vẫn được đọc
+    await _allow_next_claim(pool)
+    await pool.execute("UPDATE agent_heartbeats SET pages_today = 0")
+    job = await _claim(api_client)
+    assert job is not None and job["product_id"] == unwatched  # còn dư ngân sách thì vẫn đọc sản phẩm chỉ xem
+
+
+async def test_product_detail_reports_agent_stale(api_client, app_obj):
+    # Final review I-2: cảnh báo "máy đọc gián đoạn" dựa vào heartbeat, không dựa vào tuổi của giá
+    pool = app_obj.state.pool
+    pid = await _shopee(pool, "1.900")
+    await pool.execute("UPDATE products SET title = 'X', last_checked_at = $1 WHERE id = $2", _now() - timedelta(hours=20), pid)
+    await _ok(api_client)
+    assert (await api_client.get(f"/api/products/{pid}")).json()["agent_stale"] is False
+    await pool.execute("UPDATE agent_heartbeats SET last_seen_at = $1", _now() - timedelta(minutes=31))
+    assert (await api_client.get(f"/api/products/{pid}")).json()["agent_stale"] is True
+    await _ok(api_client)
+    await pool.execute("UPDATE agent_heartbeats SET status = 'captcha'")
+    assert (await api_client.get(f"/api/products/{pid}")).json()["agent_stale"] is True
+    other = await pool.fetchval(
+        "INSERT INTO products (shop, external_id, canonical_url, status, title) "
+        "VALUES ('tiki', '9', 'https://tiki.vn/p9', 'active', 'Y') RETURNING id")
+    assert (await api_client.get(f"/api/products/{other}")).json()["agent_stale"] is None

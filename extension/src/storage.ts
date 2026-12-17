@@ -1,7 +1,7 @@
 import type { AgentState, StateStore } from './agentLoop'
 
 export type Settings = { apiBase: string; token: string }
-const DEFAULT_STATE: AgentState = { status: 'ok', lastError: null, lastClaimAt: null, pagesLeft: null }
+const DEFAULT_STATE: AgentState = { status: 'ok', lastError: null, lastClaimAt: null, pagesLeft: null, captureFailures: 0 }
 
 export async function getSettings(): Promise<Settings> {
   const s = await chrome.storage.local.get(['apiBase', 'token'])

@@ -11,7 +11,6 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from app.api.deps import get_pool, get_queue
 from app.api.schemas import AgentClaim, AgentConfig, AgentHeartbeat, AgentJob, AgentResult, AgentResultOut
 from app.config import settings
-from app.metrics import PRODUCT_CRAWL_TOTAL
 from app.shopee import agent
 
 MAX_BODY_BYTES = 256 * 1024
@@ -66,7 +65,7 @@ async def claim(pool: asyncpg.Pool = Depends(get_pool)) -> AgentClaim:
 
 @router.post("/jobs/result", response_model=AgentResultOut, responses={413: {"description": "Payload quá lớn"}})
 async def result(
-    body: AgentResult, pool: asyncpg.Pool = Depends(get_pool), queue: aioredis.Redis = Depends(get_queue),
+    body: AgentResult, request: Request, pool: asyncpg.Pool = Depends(get_pool), queue: aioredis.Redis = Depends(get_queue),
 ) -> AgentResultOut:
     data = body.data.model_dump() if body.ok and body.data is not None else None
     error = None if data is not None else body.error
@@ -75,5 +74,5 @@ async def result(
     except agent.InvalidJobId:
         raise HTTPException(status_code=422, detail=BAD_JOB_MSG) from None
     if status == "applied":
-        PRODUCT_CRAWL_TOTAL.labels(shop="shopee", result=agent.result_label(data, error)).inc()
+        request.app.state.agent_crawl_total.labels(shop="shopee", result=agent.result_label(data, error)).inc()
     return AgentResultOut(status=status)
