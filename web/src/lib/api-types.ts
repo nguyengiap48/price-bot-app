@@ -319,6 +319,8 @@ export interface components {
             last_checked_at: string | null;
             /** List Price */
             list_price: number | null;
+            /** Pre Voucher Price */
+            pre_voucher_price?: number | null;
             /**
              * Price Label
              * @enum {string}
@@ -338,6 +340,8 @@ export interface components {
             url: string;
             /** Variant Label */
             variant_label: string | null;
+            /** Voucher Info */
+            voucher_info?: Record<string, never> | null;
         };
         /** ProductDrop */
         ProductDrop: {
@@ -373,6 +377,8 @@ export interface components {
             last_checked_at: string | null;
             /** List Price */
             list_price: number | null;
+            /** Pre Voucher Price */
+            pre_voucher_price?: number | null;
             /** Shop */
             shop: string;
             /**
@@ -386,6 +392,8 @@ export interface components {
             url: string;
             /** Variant Label */
             variant_label: string | null;
+            /** Voucher Info */
+            voucher_info?: Record<string, never> | null;
         };
         /** ProductPricePoint */
         ProductPricePoint: {

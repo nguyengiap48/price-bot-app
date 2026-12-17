@@ -54,6 +54,8 @@ class ProductOut(BaseModel):
     status: ProductStatus
     variant_label: str | None
     last_checked_at: datetime | None
+    pre_voucher_price: int | None = None
+    voucher_info: dict | None = None
 
 
 class ProductStats(BaseModel):

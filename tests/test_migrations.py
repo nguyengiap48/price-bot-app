@@ -75,7 +75,7 @@ async def test_upgrade_legacy_db_keeps_data(fresh_db_url):
     conn = await asyncpg.connect(fresh_db_url)
     try:
         assert await conn.fetchval("SELECT count(*) FROM price_history") == 1
-        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0003"
+        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0004"
     finally:
         await conn.close()
 
@@ -88,7 +88,7 @@ async def test_0002_creates_products_tables(fresh_db_url):
             "SELECT column_name FROM information_schema.columns WHERE table_name = 'products'")}
         assert {"shop", "external_id", "variant_id", "status", "fail_count", "last_error",
                 "next_check_at", "last_viewed_at", "current_price", "list_price", "in_stock"} <= cols
-        assert await conn.fetchval("SELECT version_num FROM alembic_version") in ("0002", "0003")
+        assert await conn.fetchval("SELECT version_num FROM alembic_version") in ("0002", "0003", "0004")
         idx = {r["indexname"] for r in await conn.fetch(
             "SELECT indexname FROM pg_indexes WHERE tablename IN ('products', 'product_prices')")}
         assert {"ix_products_next_check_at", "ix_product_prices_product_recorded"} <= idx
@@ -113,7 +113,7 @@ async def test_0003_adds_accounts_and_watches(fresh_db_url):
     upgrade_to_head(fresh_db_url)
     conn = await asyncpg.connect(fresh_db_url)
     try:
-        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0003"
+        assert await conn.fetchval("SELECT version_num FROM alembic_version") in ("0003", "0004")
         cols = {r["column_name"] for r in await conn.fetch(
             "SELECT column_name FROM information_schema.columns WHERE table_name = 'users'")}
         assert {"first_name", "photo_url", "last_login_at", "can_receive_messages"} <= cols
@@ -141,5 +141,38 @@ async def test_watch_needs_a_condition(fresh_db_url):
             await conn.execute("INSERT INTO watches (chat_id, product_id) VALUES (1, $1)", pid)
         with pytest.raises(asyncpg.CheckViolationError):
             await conn.execute("INSERT INTO watches (chat_id, product_id, target_price) VALUES (1, $1, 0)", pid)
+    finally:
+        await conn.close()
+
+
+async def test_migration_0004_up_down(fresh_db_url):
+    from alembic import command
+    from alembic.config import Config
+
+    from app.db_migrations import ALEMBIC_INI
+
+    upgrade_to_head(fresh_db_url)
+    conn = await asyncpg.connect(fresh_db_url)
+    try:
+        assert await conn.fetchval("SELECT version_num FROM alembic_version") == "0004"
+        cols = {(r["table_name"], r["column_name"]) for r in await conn.fetch(
+            "SELECT table_name, column_name FROM information_schema.columns "
+            "WHERE table_name IN ('products', 'product_prices')")}
+        assert {("products", "pre_voucher_price"), ("products", "voucher_info"),
+                ("product_prices", "pre_voucher_price")} <= cols
+        assert await conn.fetchval("SELECT count(*) FROM agent_heartbeats") == 1
+        with pytest.raises(asyncpg.CheckViolationError):
+            await conn.execute("INSERT INTO agent_heartbeats (id) VALUES (2)")
+    finally:
+        await conn.close()
+    config = Config(str(ALEMBIC_INI))
+    config.attributes["database_url"] = fresh_db_url
+    command.downgrade(config, "0003")
+    conn = await asyncpg.connect(fresh_db_url)
+    try:
+        assert "agent_heartbeats" not in await _tables(fresh_db_url)
+        cols = {r["column_name"] for r in await conn.fetch(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'products'")}
+        assert "pre_voucher_price" not in cols and "voucher_info" not in cols
     finally:
         await conn.close()

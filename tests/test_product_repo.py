@@ -178,3 +178,15 @@ async def test_claim_due_skips_agent_shops(db_pool):
     async with db_pool.acquire() as conn:
         assert await repo.claim_due_products(conn, NOW) == [tiki]
     assert (await repo.get_product(db_pool, shopee))["next_check_at"] == NOW - timedelta(minutes=1)
+
+
+async def test_record_success_stores_pre_voucher(db_pool):
+    pid = await _new(db_pool, parse_product_url("https://shopee.vn/product/1/2"))
+    voucher = {"shop_voucher": {"code": "NV9S3432", "discount": 5000}, "platform_voucher": None}
+    s = ProductSnapshot("Tai nghe", 139000, 200000, True, "img", None, pre_voucher_price=144000, voucher_info=voucher)
+    assert await _record(db_pool, pid, s, NOW, None) is True
+    row = await repo.get_product(db_pool, pid)
+    assert row["pre_voucher_price"] == 144000
+    assert repo.decode_voucher_info(row["voucher_info"])["shop_voucher"]["code"] == "NV9S3432"
+    assert await db_pool.fetchval(
+        "SELECT pre_voucher_price FROM product_prices WHERE product_id = $1", pid) == 144000

@@ -89,6 +89,7 @@ async def test_get_product_detail_stats_and_marks_viewed(api_client, app_obj):
     r = await api_client.get(f"/api/products/{pid}")
     assert r.status_code == 200
     assert r.json()["stats"] == {"min_30d": 90, "max_30d": 95, "min_90d": 90, "max_90d": 100}
+    assert r.json()["pre_voucher_price"] is None and r.json()["voucher_info"] is None
     row = await app_obj.state.pool.fetchrow("SELECT last_viewed_at, next_check_at FROM products WHERE id = $1", pid)
     assert row["last_viewed_at"] >= before and row["next_check_at"] is not None
 
@@ -159,3 +160,13 @@ async def test_add_shopee_product_not_enqueued(api_client, app_obj):
     assert await app_obj.state.queue.xlen(STREAM_CRAWL) == 0
     nxt = await app_obj.state.pool.fetchval("SELECT next_check_at FROM products WHERE id = $1", r.json()["id"])
     assert nxt <= datetime.now(timezone.utc)
+
+
+async def test_product_out_includes_voucher_fields(api_client, app_obj):
+    pid = (await api_client.post("/api/products", json={"url": "https://shopee.vn/product/1/2"})).json()["id"]
+    await app_obj.state.pool.execute(
+        "UPDATE products SET current_price = 139000, pre_voucher_price = 144000, "
+        "voucher_info = '{\"shop_voucher\": {\"code\": \"NV9S3432\", \"discount\": 5000}}'::jsonb WHERE id = $1", pid)
+    body = (await api_client.get(f"/api/products/{pid}")).json()
+    assert body["pre_voucher_price"] == 144000
+    assert body["voucher_info"]["shop_voucher"]["code"] == "NV9S3432"

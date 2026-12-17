@@ -26,6 +26,8 @@ class ProductSnapshot:
     in_stock: bool
     image_url: str | None
     variant_label: str | None = None
+    pre_voucher_price: int | None = None  # Shopee: giá shop trước khi áp voucher (price là giá sau voucher)
+    voucher_info: dict | None = None      # Shopee: voucher đã áp, ví dụ {"shop_voucher": {"code", "discount"}}
 
 
 class ShopError(Exception):

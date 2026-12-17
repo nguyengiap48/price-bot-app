@@ -286,6 +286,17 @@
             ],
             "title": "List Price"
           },
+          "pre_voucher_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pre Voucher Price"
+          },
           "price_label": {
             "enum": [
               "good",
@@ -338,6 +349,17 @@
               }
             ],
             "title": "Variant Label"
+          },
+          "voucher_info": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voucher Info"
           }
         },
         "required": [
@@ -474,6 +496,17 @@
             ],
             "title": "List Price"
           },
+          "pre_voucher_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pre Voucher Price"
+          },
           "shop": {
             "title": "Shop",
             "type": "string"
@@ -513,6 +546,17 @@
               }
             ],
             "title": "Variant Label"
+          },
+          "voucher_info": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voucher Info"
           }
         },
         "required": [
