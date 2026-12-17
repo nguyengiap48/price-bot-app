@@ -14,6 +14,15 @@ async def has_active_watch(conn: Executor, product_id: int) -> bool:
         "SELECT EXISTS (SELECT 1 FROM watches WHERE product_id = $1 AND is_active)", product_id)
 
 
+async def count_watched_products(conn: Executor, shop: str) -> int:
+    """Số sản phẩm của sàn đang có ít nhất một watch bật."""
+    return await conn.fetchval(
+        "SELECT count(DISTINCT w.product_id) FROM watches w JOIN products p ON p.id = w.product_id "
+        "WHERE w.is_active AND p.shop = $1",
+        shop,
+    )
+
+
 async def count_active(conn: Executor, chat_id: int, exclude_product_id: int | None = None) -> int:
     return await conn.fetchval(
         "SELECT count(*) FROM watches WHERE chat_id = $1 AND is_active "
