@@ -68,6 +68,7 @@ async def record_crawl_success(
                     decision.notify, product_id=product_id, title=snap.title or product["title"],
                     shop=product["shop"], url=product["canonical_url"], price=snap.price, prev_price=prev_price,
                     target_price=w["target_price"], base_url=settings.PUBLIC_BASE_URL,
+                    pre_voucher_price=snap.pre_voucher_price, voucher_info=snap.voucher_info,
                 )
                 notifications.append(Notification(w["chat_id"], text, decision.notify, w["id"]))
         for n in notifications:

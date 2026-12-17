@@ -28,7 +28,7 @@ export default function HomePage() {
             inputMode="url"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder="Dán link sản phẩm Tiki, CellphoneS, FPT Shop, Thế Giới Di Động…"
+            placeholder="Dán link sản phẩm Tiki, CellphoneS, FPT Shop, Thế Giới Di Động, Shopee…"
             className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none"
           />
           <button

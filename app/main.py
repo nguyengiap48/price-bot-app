@@ -86,7 +86,7 @@ async def main() -> None:
             "• /list — Xem các cảnh báo bạn đang bật\n"
             "• <code>/delprice &lt;id&gt;</code> — Xóa cảnh báo giá\n"
             "• <code>/delhunt &lt;id&gt;</code> — Xóa từ khóa săn tin\n\n"
-            "<b>🛒 Theo dõi giá sản phẩm</b> (Tiki, CellphoneS, FPT Shop, Thế Giới Di Động):\n"
+            "<b>🛒 Theo dõi giá sản phẩm</b> (Tiki, CellphoneS, FPT Shop, Thế Giới Di Động, Shopee):\n"
             "• <code>/watch &lt;link&gt; [giá]</code> — Báo khi giá ≤ mức bạn đặt\n"
             "   Ví dụ: <code>/watch https://tiki.vn/... 30tr</code> (không nhập giá: báo mỗi khi giảm từ 1%)\n"
             "• /mywatches — Sản phẩm bạn đang theo dõi\n"

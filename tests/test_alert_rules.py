@@ -45,3 +45,33 @@ def test_texts_escape_and_link():
     assert "Giá giảm 10%" in d and "10.000 đ → <b>9.000 đ</b>" in d
     b = status_notice_text("broken", product_id=5, title="A", shop="fptshop", base_url="")
     assert "Tạm thời không cập nhật được giá" in b and "(FPT Shop)" in b
+
+
+SHOPEE_VOUCHER = {"shop_voucher": {"code": "NV9S3432", "discount": 5000}, "platform_voucher": None}
+
+
+def test_shopee_alert_shows_voucher_and_shop_price():
+    t = price_alert_text("target", product_id=5, title="Tai nghe", shop="shopee", url="https://shopee.vn/product/1/2",
+                         price=139_000, prev_price=150_000, target_price=140_000, base_url="",
+                         pre_voucher_price=144_000, voucher_info=SHOPEE_VOUCHER)
+    assert "Giá sau voucher (voucher công khai)" in t
+    assert "mã shop NV9S3432 (−5.000 đ)" in t
+    assert "Giá shop: 144.000 đ" in t
+    assert "mã Shopee" not in t
+
+
+def test_shopee_alert_platform_voucher_and_none():
+    both = {**SHOPEE_VOUCHER, "platform_voucher": {"code": None, "discount": 20000}}
+    t = price_alert_text("drop", product_id=5, title="A", shop="shopee", url="u", price=119_000, prev_price=139_000,
+                         target_price=None, base_url="", pre_voucher_price=144_000, voucher_info=both)
+    assert "+ mã Shopee (−20.000 đ)" in t
+    none = price_alert_text("drop", product_id=5, title="A", shop="shopee", url="u", price=144_000,
+                            prev_price=150_000, target_price=None, base_url="", pre_voucher_price=144_000,
+                            voucher_info=None)
+    assert "Giá sau voucher (voucher công khai)" in none and "mã" not in none
+
+
+def test_non_shopee_alert_has_no_voucher_lines():
+    t = price_alert_text("drop", product_id=5, title="A", shop="tiki", url="u", price=9_000, prev_price=10_000,
+                         target_price=None, base_url="")
+    assert "voucher" not in t and "Giá shop" not in t

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -55,7 +55,7 @@ class ProductOut(BaseModel):
     variant_label: str | None
     last_checked_at: datetime | None
     pre_voucher_price: int | None = None
-    voucher_info: dict | None = None
+    voucher_info: dict[str, Any] | None = None
 
 
 class ProductStats(BaseModel):
@@ -178,7 +178,7 @@ class AgentProductData(BaseModel):
     list_price: int | None = Field(default=None, ge=1, le=10**11)
     in_stock: bool
     image_url: str | None = Field(default=None, max_length=500, pattern=r"^https://")
-    voucher_info: dict | None = None
+    voucher_info: dict[str, Any] | None = None
 
 
 class AgentResult(BaseModel):

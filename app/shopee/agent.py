@@ -17,9 +17,10 @@ from app.config import settings
 from app.products import repo as products_repo
 from app.products.repo import CLAIM_LEASE
 from app.queue.notify import Notification, enqueue_notification
-from app.shopee.budget import vn_today
+from app.shopee.budget import shopee_watch_interval, vn_today
 from app.shops import AGENT_SHOPS
 from app.shops.base import ProductSnapshot, normalize_list_price
+from app.watches import repo as watches_repo
 
 logger = logging.getLogger("pricebot.agent")
 
@@ -169,6 +170,20 @@ async def apply_result(
     else:
         await record_crawl_failure(pool, queue, product_id, error or "parse_error", now)
     return "applied"
+
+
+async def agent_snapshot(conn: asyncpg.Connection, now: datetime) -> dict:
+    """Số liệu máy đọc cho scheduler đẩy lên Pushgateway."""
+    hb = await conn.fetchrow("SELECT * FROM agent_heartbeats WHERE id = 1")
+    watched = await watches_repo.count_watched_products(conn, "shopee")
+    interval = shopee_watch_interval(
+        watched, settings.SHOPEE_DAILY_PAGE_BUDGET, timedelta(seconds=settings.SHOPEE_WATCH_INTERVAL_SECONDS))
+    return {
+        "last_seen": hb["last_seen_at"].timestamp() if hb["last_seen_at"] else None,
+        "status": hb["status"],
+        "pages_today": _pages_today(hb, now),
+        "interval_seconds": interval.total_seconds(),
+    }
 
 
 def result_label(data: dict | None, error: str | None) -> str:
