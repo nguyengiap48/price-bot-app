@@ -57,6 +57,7 @@ class UnsupportedUrl(ValueError):
 class ShopAdapter(ABC):
     shop: str
     hosts: frozenset[str]
+    agent_only: bool = False  # True: giá do máy đọc gửi về, scheduler/worker không bao giờ cào
 
     @abstractmethod
     def parse_url(self, url: str) -> ParsedUrl | None:

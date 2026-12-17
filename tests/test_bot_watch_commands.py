@@ -54,7 +54,7 @@ async def test_watch_usage_without_args(ctx):
 
 
 async def test_watch_unsupported_link(ctx, db_pool):
-    reply = await watch_reply(ctx, 1, None, "/watch https://shopee.vn/x-i.1.2", NOW)
+    reply = await watch_reply(ctx, 1, None, "/watch https://www.lazada.vn/products/x-i1.html", NOW)
     assert reply.startswith("Link chưa được hỗ trợ")
     assert await db_pool.fetchval("SELECT count(*) FROM watches") == 0
 

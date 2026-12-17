@@ -14,11 +14,11 @@ from app.config import settings
 from app.products import repo
 from app.products.labels import price_label
 from app.products.repo import CLAIM_LEASE
-from app.shops import UnsupportedUrl, resolve_and_parse
+from app.shops import SHORT_LINK_MSG, ShortLinkUnresolved, UnsupportedUrl, resolve_and_parse
 
 router = APIRouter(prefix="/api/products", tags=["products"])
 
-UNSUPPORTED_MSG = "Link chưa được hỗ trợ. Hiện hỗ trợ: Tiki, CellphoneS, FPT Shop, Thế Giới Di Động."
+UNSUPPORTED_MSG = "Link chưa được hỗ trợ. Hiện hỗ trợ: Tiki, CellphoneS, FPT Shop, Thế Giới Di Động, Shopee."
 RATE_LIMIT_MSG = "Bạn thêm sản phẩm quá nhanh, vui lòng thử lại sau ít phút."
 NOT_FOUND_MSG = "Không tìm thấy sản phẩm"
 
@@ -38,6 +38,8 @@ async def add_product(
         raise HTTPException(status_code=429, detail=RATE_LIMIT_MSG)
     try:
         parsed = await resolve_and_parse(body.url, http)
+    except ShortLinkUnresolved:
+        raise HTTPException(status_code=422, detail=SHORT_LINK_MSG) from None
     except UnsupportedUrl:
         raise HTTPException(status_code=422, detail=UNSUPPORTED_MSG) from None
     now = datetime.now(timezone.utc)

@@ -3,6 +3,7 @@ export const SHOP_NAMES: Record<string, string> = {
   cellphones: 'CellphoneS',
   fptshop: 'FPT Shop',
   tgdd: 'Thế Giới Di Động',
+  shopee: 'Shopee',
 }
 
 export function shopName(code: string): string {

@@ -37,7 +37,7 @@ def test_normalize_list_price():
 
 def test_parse_product_url_rejects_unknown_shop():
     with pytest.raises(UnsupportedUrl):
-        parse_product_url("https://shopee.vn/abc-i.1.2")
+        parse_product_url("https://www.lazada.vn/products/abc-i1.html")
     with pytest.raises(UnsupportedUrl):
         parse_product_url("not a url")
 

@@ -2,7 +2,7 @@
 import html
 from typing import Literal
 
-SHOP_NAMES = {"tiki": "Tiki", "cellphones": "CellphoneS", "fptshop": "FPT Shop", "tgdd": "Thế Giới Di Động"}
+SHOP_NAMES = {"tiki": "Tiki", "cellphones": "CellphoneS", "fptshop": "FPT Shop", "tgdd": "Thế Giới Di Động", "shopee": "Shopee"}
 
 
 def fmt_vnd(amount: int) -> str:

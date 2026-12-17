@@ -20,7 +20,7 @@ from app.config import settings
 from app.products import repo as products_repo
 from app.products.repo import CLAIM_LEASE
 from app.queue.streams import enqueue_new_product
-from app.shops import UnsupportedUrl, resolve_and_parse
+from app.shops import SHORT_LINK_MSG, ShortLinkUnresolved, UnsupportedUrl, resolve_and_parse
 from app.watches import repo as watches_repo
 from app.watches.service import WatchLimitReached, create_watch
 
@@ -95,6 +95,8 @@ async def watch_reply(ctx: BotCtx, chat_id: int, username: str | None, text: str
         return RATE_LIMITED
     try:
         parsed = await resolve_and_parse(parts[1], ctx.http)
+    except ShortLinkUnresolved:
+        return html.escape(SHORT_LINK_MSG)
     except UnsupportedUrl:
         return html.escape(UNSUPPORTED_MSG)
     await ensure_chat_user(ctx.pool, chat_id, username)

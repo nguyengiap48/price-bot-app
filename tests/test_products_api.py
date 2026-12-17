@@ -31,8 +31,22 @@ async def test_add_same_product_twice_returns_same_id_and_enqueues_once(api_clie
 
 
 async def test_add_unsupported_url(api_client):
-    r = await api_client.post("/api/products", json={"url": "https://shopee.vn/x-i.1.2"})
+    r = await api_client.post("/api/products", json={"url": "https://www.lazada.vn/products/x-i1.html"})
     assert r.status_code == 422 and r.json()["detail"].startswith("Link chưa được hỗ trợ")
+    assert "Shopee" in r.json()["detail"]
+
+
+async def test_add_shopee_short_link_unresolved(api_client, app_obj):
+    from app.shops import SHORT_LINK_MSG
+    old = app_obj.state.http
+    app_obj.state.http = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda req: httpx.Response(403)), follow_redirects=True)
+    try:
+        r = await api_client.post("/api/products", json={"url": "https://s.shopee.vn/AbC123"})
+    finally:
+        await app_obj.state.http.aclose()
+        app_obj.state.http = old
+    assert r.status_code == 422 and r.json()["detail"] == SHORT_LINK_MSG
 
 
 async def test_add_empty_url_rejected(api_client):
