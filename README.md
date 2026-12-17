@@ -25,3 +25,22 @@ cd web && npm ci && npm test && npm run lint && npm run build
 ## Thiết lập GitHub Actions Secret
 Vào **Settings -> Secrets and variables -> Actions** của repo này trên GitHub, thêm secret:
 - `GITOPS_TOKEN`: Personal Access Token (classic) có quyền `repo` để workflow tự commit mã image mới sang repo `price-bot-gitops`.
+
+## Dựng máy đọc Shopee (extension `extension/`)
+Shopee chặn mọi truy cập tự động. Máy đọc là một Chrome **thật** (không tự động hóa) đã đăng nhập tài khoản Shopee
+phụ; extension mở trang sản phẩm theo lịch server giao, **chỉ đọc** dữ liệu trang tự tải ("Giá Sau Voucher") và gửi về
+`/api/agent/*`. Không giải captcha, không giả trình duyệt: gặp captcha/mất đăng nhập là dừng và báo admin.
+
+1. **Chuẩn bị máy** (Windows luôn bật, cùng mạng LAN với VM):
+   - Settings → System → Power: *Sleep = Never*. Chrome mở sẵn khi khởi động (`shell:startup` → shortcut Chrome).
+   - Thêm `<IP-node> pricebot.local` vào `C:\Windows\System32\drivers\etc\hosts`, mở được `http://pricebot.local:<NodePort>/`.
+   - Đăng nhập **tài khoản Shopee phụ** trên Chrome đó (không dùng tài khoản mua hàng chính: có thể bị khóa).
+2. **Build extension** (Windows, Git Bash): `cd extension && npm ci && npm run build` → thư mục `extension/dist/`.
+   (Hoặc tải artifact `shopee-agent-extension` từ GitHub Actions và giải nén.)
+3. **Cài**: `chrome://extensions` → bật *Developer mode* → *Load unpacked* → chọn `extension/dist`.
+4. **Cấu hình**: chuột phải icon extension → *Options* → nhập `http://pricebot.local:<NodePort>` và token
+   (`AGENT_TOKEN`, README gitops) → *Lưu* → chấp nhận quyền truy cập máy chủ đó.
+5. **Kiểm tra**: bấm icon → *Trạng thái: Đang chạy*. Extension mở một cửa sổ riêng để đọc trang — để yên cửa sổ đó.
+   Trên Grafana (dashboard "Product tracker", hàng *Shopee agent*): *Heartbeat cuối* < 2 phút.
+6. **Khi bot báo captcha / mất đăng nhập**: mở Chrome trên máy đọc, giải captcha hoặc đăng nhập lại Shopee, rồi bấm
+   icon extension → **Tiếp tục**.
